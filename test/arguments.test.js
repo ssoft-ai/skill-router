@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const { parseArguments } = require('../src/arguments');
 
 test('takes the agent the plugin names and the folders after it', () => {
-  assert.deepStrictEqual(parseArguments(['--agent', 'claude-code', 'a', 'b']), { agent: 'claude-code', folders: ['a', 'b'] });
+  assert.deepStrictEqual(parseArguments(['--agent', 'codex', 'a', 'b']), { agent: 'codex', folders: ['a', 'b'] });
 });
 
 test('takes folders alone when no agent is named', () => {

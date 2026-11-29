@@ -18,4 +18,5 @@ serveStdio(createRouter({
   env: process.env,
   home: os.homedir(),
   cwd: process.cwd(),
+  pluginRoot: __dirname,
 }));

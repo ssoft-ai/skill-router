@@ -34,6 +34,59 @@ test('a Claude Code router returns the repository skill and not the Codex skill'
 
 const { pathToFileURL } = require('node:url');
 
+function codexSetup(name) {
+  const home = path.join(dir, name, 'home');
+  const codexHome = path.join(home, '.codex');
+  const pluginRoot = path.join(codexHome, 'plugins', 'cache', 'ssoft-ai', 'skill-router', '1.0.0');
+  const repo = path.join(dir, name, 'repo');
+  const session = path.join(repo, 'sub');
+  fs.mkdirSync(pluginRoot, { recursive: true });
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  fs.mkdirSync(session, { recursive: true });
+  writeSkill(path.join(home, '.claude', 'skills'), 'zebra-filing', 'Apply when zebra paperwork is filed');
+  writeSkill(path.join(repo, '.agents', 'skills'), 'quokka-builds', 'Apply when quokka builds run');
+  writeSkill(path.join(codexHome, 'skills'), 'wombat-notes', 'Apply when wombat notes are kept');
+  return { home, codexHome, pluginRoot, session };
+}
+
+const searchIn = async (router, query, meta) => (await router.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+  params: { name: 'search_skills', arguments: { query }, ...(meta && { _meta: meta }) } })).result.content[0].text;
+
+test('a Codex router returns the project skill of the session folder and no Claude Code skill', async () => {
+  const { home, pluginRoot, session } = codexSetup('codex-session');
+  const router = createRouter({ agent: 'codex', folders: [], env: {}, home, cwd: pluginRoot, pluginRoot });
+  const meta = { 'codex/sandbox-state-meta': { sandboxCwd: pathToFileURL(session).href } };
+  const found = [await searchIn(router, 'zebra paperwork filed', meta), await searchIn(router, 'quokka builds run', meta)];
+  assert.deepStrictEqual([found[0].includes('zebra-filing'), found[1].includes('quokka-builds')], [false, true]);
+});
+
+test('a Codex router without the session folder returns the instance skills and says the project was not searched', async () => {
+  const { home, pluginRoot } = codexSetup('codex-no-session');
+  const router = createRouter({ agent: 'codex', folders: [], env: {}, home, cwd: pluginRoot, pluginRoot });
+  const lines = (await searchIn(router, 'wombat notes kept')).split('\n');
+  assert.deepStrictEqual([lines[0], lines.at(-1)], ['wombat-notes', 'Project skills were not searched: Codex did not pass the session\'s folder.']);
+});
+
+test('a Codex router switches itself off when its install path and the Codex home disagree', () => {
+  const { pluginRoot } = codexSetup('codex-mismatch');
+  const other = path.join(dir, 'codex-mismatch', 'elsewhere');
+  const logged = [];
+  const router = createRouter({ agent: 'codex', folders: [], env: { CODEX_HOME: other }, home: dir, cwd: pluginRoot, pluginRoot, log: (line) => logged.push(line) });
+  const { tools } = router.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' }).result;
+  const installed = path.dirname(path.dirname(path.dirname(path.dirname(path.dirname(pluginRoot)))));
+  assert.deepStrictEqual([tools, logged], [[], [`skill-router: switched off: installed in ${installed}, while Codex's home is ${other}\n`]]);
+});
+
+test('advertises the sandbox state capabilities under Codex and not under Claude Code', () => {
+  const { home, pluginRoot } = codexSetup('codex-capabilities');
+  const capabilitiesOf = (agent) => createRouter({ agent, folders: [], env: {}, home, cwd: pluginRoot, pluginRoot })
+    .handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }).result.capabilities;
+  assert.deepStrictEqual([capabilitiesOf('codex'), capabilitiesOf('claude-code')], [
+    { tools: {}, experimental: { 'codex/sandbox-state-meta': {}, 'codex/sandbox-state': {} } },
+    { tools: {} },
+  ]);
+});
+
 test('a Claude Code router returns a skill of a folder the client lists among its roots', async () => {
   const home = path.join(dir, 'roots', 'home');
   const launch = path.join(dir, 'roots', 'launch');

@@ -8,11 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- [plugin] Shipped the router as a Codex plugin
 - [plugin] Added `/skill-router:update-skill-routes`: the next search rereads skills below the launch folder
 
 ### Changed
 
-- [router] Switched itself off when started with neither `--agent` nor folders
+- [router] Switched itself off when started with neither `--agent` nor folders; under Codex, install the plugin
+- [mcp] Marked `search_skills` and `load_skill` as read-only, so Codex runs them without asking
 
 ### Fixed
 

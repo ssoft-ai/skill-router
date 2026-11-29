@@ -323,3 +323,8 @@ test('the Claude Code plugin starts the server for Claude Code', () => {
   const { mcpServers } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '.mcp.json'), 'utf8'));
   assert.deepStrictEqual(mcpServers['skill-router'].args, ['${CLAUDE_PLUGIN_ROOT}/server.js', '--agent', 'claude-code']);
 });
+
+test('marks both tools as only reading', () => {
+  const { tools } = router.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).result;
+  assert.deepStrictEqual(tools.map((t) => t.annotations), [{ readOnlyHint: true }, { readOnlyHint: true }]);
+});

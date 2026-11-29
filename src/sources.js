@@ -2,6 +2,7 @@
 const path = require('node:path');
 const { claudeCodeRoots, createNestedWalk, loadedPlugins, walkNestedSkillFolders } = require('./claude-code-sources');
 const { configDirOf, projectDirOf } = require('./claude-settings');
+const { codexRoots, sessionFolderOf } = require('./codex-sources');
 
 function resolveRoots({ agent, folders, env, home, cwd, session = { roots: [], meta: {}, nested: [] } }) {
   if (folders.length > 0) return folders.map((folder) => ({ folder: path.resolve(cwd, folder), source: 'configured' }));
@@ -15,6 +16,9 @@ function resolveRoots({ agent, folders, env, home, cwd, session = { roots: [], m
       home,
     });
   }
+  if (agent === 'codex') {
+    return codexRoots({ codexHome: env.CODEX_HOME || path.join(home, '.codex'), home, sessionFolder: sessionFolderOf(session.meta), env });
+  }
   return [];
 }
 
@@ -23,4 +27,4 @@ function nestedWalkFor({ agent, folders, env, cwd, log }) {
   return createNestedWalk({ projectDir: projectDirOf(env, cwd), dataDir: env.SKILL_ROUTER_DATA_DIR, log });
 }
 
-module.exports = { claudeCodeRoots, loadedPlugins, nestedWalkFor, resolveRoots, walkNestedSkillFolders };
+module.exports = { claudeCodeRoots, codexRoots, loadedPlugins, nestedWalkFor, resolveRoots, walkNestedSkillFolders };

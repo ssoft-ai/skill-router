@@ -34,8 +34,13 @@ writes that key into `<project>/.claude/settings.local.json` while a session of 
 
 ### Codex
 
-Register the router as under [Another MCP client](#another-mcp-client), naming the skill folders;
-the router has not been checked with a model under Codex.
+```sh
+codex plugin marketplace add ssoft-ai/marketplace
+codex plugin add skill-router@ssoft-ai
+```
+
+The router learns the session's folder from the `sandboxCwd` Codex sends with each tool call; the
+router has not been checked with a model under Codex.
 
 ### Another MCP client
 
@@ -88,6 +93,11 @@ The router returns the skills the agent it is installed in loads, and no other a
 | | `.claude/skills` in the launch folder, in every folder above it up to the repository root, and in every folder below it but `node_modules`, folders whose names start with a dot, and links to folders |
 | | `.claude/skills` in each folder added to the session, such as with `--add-dir` |
 | | the skills of every plugin Claude Code loads |
+| Codex | `.codex/skills` in the session folder and every folder above it up to the repository root |
+| | `~/.codex/skills` (`$CODEX_HOME/skills`), its `.system` folder, and `~/.agents/skills` |
+| | the admin folder: `%ProgramData%\OpenAI\Codex\skills` or `/etc/codex/skills` |
+| | the skills of every enabled Codex plugin |
+| | `.agents/skills` in the repository root and every folder down to the session folder |
 
 Each call reads the folders again, so a new skill is found at once. Under Claude Code the
 `.claude/skills` folders below the launch folder are the exception: they are found once per
@@ -107,6 +117,11 @@ for no skill, as Claude Code reads none there.
   folder.
 - Under Claude Code the tree in the instructions holds no skill of a `.claude/skills` folder below
   the launch folder: the walk that finds them ends after the instructions are sent.
+- Under Codex the tree in the instructions holds the user's, the system's and the plugins' skills
+  alone: Codex names the session's folder only in a tool call, after the instructions are sent.
+  When Codex sends no `sandboxCwd`, a search returns no project skill and says so.
+- Under Codex the router takes the Codex home from `CODEX_HOME`, or `~/.codex`, and switches
+  itself off, naming both folders on standard error, when its plugin is installed under another.
 - `load_skill` returns a skill's text: it substitutes no `$ARGUMENTS` or `${CLAUDE_SKILL_DIR}`, for
   which the full folder it returns stands, and applies none of the frontmatter settings, such as
   `allowed-tools` or `model`, that Claude Code's own Skill tool applies.
@@ -116,7 +131,7 @@ for no skill, as Claude Code reads none there.
 | Setting | Effect |
 |---|---|
 | `skill_names_only` | the Claude Code plugin's option, see [Claude Code](#claude-code) |
-| `--agent claude-code`, the first arguments to `server.js` | the agent whose folders of [Where it looks](#where-it-looks) are read; the Claude Code plugin passes it |
+| `--agent claude-code` or `--agent codex`, the first arguments to `server.js` | the agent whose folders of [Where it looks](#where-it-looks) are read; each agent's plugin passes it |
 | folders given as arguments to `server.js` | replace the folders of [Where it looks](#where-it-looks) |
 | `SKILL_ROUTER_INSTRUCTIONS_LIMIT` | the most characters of the instructions; the tree is cut from its deepest levels to fit, and kept whole when unset |
 | `SKILL_ROUTER_DATA_DIR` | the folder where `/skill-router:update-skill-routes` leaves its mark; the next search walks below the launch folder again once the mark changes; the Claude Code plugin maps it to its data folder |

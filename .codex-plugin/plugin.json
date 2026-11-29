@@ -1,0 +1,17 @@
+{
+  "name": "skill-router",
+  "description": "Finds the skills for a request among every installed skill source, including skills the session's skill list does not show",
+  "version": "0.3.0",
+  "author": { "name": "Andrei Stepanov" },
+  "homepage": "https://github.com/ssoft-ai/skill-router",
+  "repository": "https://github.com/ssoft-ai/skill-router",
+  "license": "MIT",
+  "mcpServers": {
+    "skill-router": {
+      "command": "node",
+      "args": ["./server.js", "--agent", "codex"],
+      "cwd": ".",
+      "env_vars": ["CODEX_HOME"]
+    }
+  }
+}

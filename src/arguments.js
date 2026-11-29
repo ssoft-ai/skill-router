@@ -1,6 +1,6 @@
 'use strict';
 
-const AGENTS = ['claude-code'];
+const AGENTS = ['claude-code', 'codex'];
 
 function parseArguments(argv) {
   if (argv[0] !== '--agent') return { agent: undefined, folders: argv };

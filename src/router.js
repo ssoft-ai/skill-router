@@ -1,4 +1,5 @@
 'use strict';
+const { SESSION_CAPABILITIES, codexHomeOf, sessionFolderOf } = require('./codex-sources');
 const { createMcpServer } = require('./mcp');
 const { nestedWalkFor, resolveRoots } = require('./sources');
 const { instructionsText, loadText, searchText } = require('./texts');
@@ -6,6 +7,7 @@ const { createTools } = require('./tools');
 const { version } = require('../package.json');
 
 const MAX_LIMIT = 20;
+const PROJECT_NOT_SEARCHED = 'Project skills were not searched: Codex did not pass the session\'s folder.';
 
 const INSTRUCTIONS = 'Before you read the project, call search_skills to find the installed skills for the task. The '
   + 'search compares words, not meaning. For each result that fits the task, call load_skill with its folder and follow '
@@ -29,6 +31,7 @@ const SEARCH_DEFINITION = {
     },
     required: ['query'],
   },
+  annotations: { readOnlyHint: true },
 };
 
 const LOAD_DEFINITION = {
@@ -40,6 +43,7 @@ const LOAD_DEFINITION = {
     properties: { path: { type: 'string', description: 'A folder search_skills or load_skill returned.' } },
     required: ['path'],
   },
+  annotations: { readOnlyHint: true },
 };
 
 function validSearchArguments({ query, limit }) {
@@ -59,8 +63,13 @@ function instructionsWithTree(tools, limit) {
   }
 }
 
-function createRouter({ agent, folders, env, home, cwd, log = (line) => process.stderr.write(line) }) {
+function createRouter({ agent, folders, env, home, cwd, pluginRoot, log = (line) => process.stderr.write(line) }) {
   if (!agent && folders.length === 0) return switchedOff('no agent named and no skill folders given', log);
+  const codexHome = agent === 'codex' && folders.length === 0 ? codexHomeOf({ env, home, pluginRoot }) : undefined;
+  if (codexHome?.mismatch) {
+    return switchedOff(`installed in ${codexHome.mismatch.installed}, while Codex's home is ${codexHome.mismatch.expected}`, log);
+  }
+  const underCodex = codexHome !== undefined;
   const nestedWalk = nestedWalkFor({ agent, folders, env, cwd, log });
   let session = { roots: [], meta: {}, nested: [] };
   const tools = createTools({ roots: () => resolveRoots({ agent, folders, env, home, cwd, session }), home });
@@ -71,14 +80,19 @@ function createRouter({ agent, folders, env, home, cwd, log = (line) => process.
       return answer(args);
     });
   };
+  const searched = (args) => {
+    const text = searchText(tools.searchSkills(validSearchArguments(args)), tools.shortFolder);
+    return underCodex && !sessionFolderOf(session.meta) ? `${text}\n${PROJECT_NOT_SEARCHED}` : text;
+  };
   return createMcpServer({
     name: 'skill-router',
     version,
     instructions: instructionsWithTree(tools, Number(env.SKILL_ROUTER_INSTRUCTIONS_LIMIT) || undefined),
+    capabilities: underCodex ? { experimental: Object.fromEntries(SESSION_CAPABILITIES.map((name) => [name, {}])) } : {},
     tools: [
       {
         definition: SEARCH_DEFINITION,
-        handler: withSession((args) => searchText(tools.searchSkills(validSearchArguments(args)), tools.shortFolder)),
+        handler: withSession(searched),
       },
       {
         definition: LOAD_DEFINITION,
