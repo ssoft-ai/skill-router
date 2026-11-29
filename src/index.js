@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseSkillFile } = require('./frontmatter');
-const { existingRealPath, samePath } = require('./paths');
+const { existingRealPath, pathKey, samePath } = require('./paths');
 const { oneLine } = require('./one-line');
 
 const SKILL_FILE = 'SKILL.md';
@@ -12,31 +12,35 @@ const MAX_SKILL_BYTES = 1024 * 1024;
 function buildIndex(roots, { maxEntries = DEFAULT_MAX_ENTRIES, cache = new Map() } = {}) {
   const visited = new Set();
   const indexed = new Map();
-  const namesBySource = new Set();
-  const take = (found, { source, scope, namespaced, hiddenBy, real }) => {
+  const take = (found, { source, real, rank }) => {
     for (const { file, stat, place } of found) {
       if (indexed.has(file)) continue;
       const skill = cachedSkill(file, source, cache, stat);
       if (!skill) continue;
-      indexed.set(file, { skill, hiddenBy, root: real, place: path.dirname(place) });
-      for (const holder of [source, !namespaced && scope].filter(Boolean)) namesBySource.add(sourceAndName(holder, skill.name));
+      indexed.set(file, { skill, root: real, rank, key: pathKey(file), place: path.dirname(place) });
     }
   };
   const walks = [];
-  for (const { folder, source, scope, namespaced, excluded = [], hiddenBy } of roots) {
+  for (const [rank, { folder, source, excluded = [] }] of roots.entries()) {
     const real = existingRealPath(folder);
     if (!real) continue;
     const skipped = excluded.map(existingRealPath).filter(Boolean);
-    const walk = { visited, entriesLeft: maxEntries, skipped, links: [], root: { source, scope, namespaced, hiddenBy, real } };
+    const walk = { visited, entriesLeft: maxEntries, skipped, links: [], root: { source, real, rank } };
     take(walkRealFolder(real, walk, real), walk.root);
     walks.push(walk);
   }
+  const links = [];
   for (const walk of walks) {
-    for (let n = 0; n < walk.links.length; n++) take(followLink(walk.links[n].link, walk, walk.links[n].place), walk.root);
+    for (let n = 0; n < walk.links.length; n++) {
+      const { link, place } = walk.links[n];
+      const { found, target } = followLink(link, walk, place);
+      take(found, walk.root);
+      if (target) links.push({ at: pathKey(link), into: pathKey(path.join(target, path.sep)), rank: walk.root.rank });
+    }
   }
+  rankByLinks(indexed.values(), links);
   for (const file of cache.keys()) if (!indexed.has(file)) cache.delete(file);
-  const hidden = (hiddenBy, skill) => [hiddenBy ?? []].flat().some((source) => namesBySource.has(sourceAndName(source, skill.name)));
-  const listed = [...indexed.values()].filter(({ skill, hiddenBy }) => !hidden(hiddenBy, skill));
+  const listed = [...indexed.values()].sort((a, b) => a.rank - b.rank);
   const skills = listed.map(({ skill }) => skill);
   const atPlace = new Map(listed.map((entry) => [entry.place, entry]));
   const held = new Set();
@@ -76,8 +80,6 @@ function buildIndex(roots, { maxEntries = DEFAULT_MAX_ENTRIES, cache = new Map()
   return { skills, nearestInside, tree };
 }
 
-const sourceAndName = (source, name) => JSON.stringify([source, name]);
-
 function cachedSkill(file, source, cache, knownStat) {
   let stat = knownStat;
   try {
@@ -95,6 +97,23 @@ function cachedSkill(file, source, cache, knownStat) {
   if (skill) cache.set(file, { source, mtimeMs: stat.mtimeMs, size: stat.size, skill });
   else cache.delete(file);
   return skill;
+}
+
+function rankByLinks(entries, links) {
+  const reaches = (link, key) => key.startsWith(link.into)
+    && !key.slice(link.into.length).split(/[\\/]/).slice(0, -1).some(isServiceFolderName);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const link of links) {
+      for (const via of links) {
+        if (via.rank < link.rank && reaches(via, link.at)) {
+          link.rank = via.rank;
+          changed = true;
+        }
+      }
+    }
+  }
+  for (const entry of entries) for (const link of links) if (link.rank < entry.rank && reaches(link, entry.key)) entry.rank = link.rank;
 }
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -129,11 +148,11 @@ function followLink(link, walk, place) {
   try {
     stat = fs.statSync(link);
   } catch {
-    return [];
+    return { found: [] };
   }
-  if (!stat.isDirectory()) return path.basename(link) === SKILL_FILE && stat.isFile() ? [{ file: link, stat, place }] : [];
+  if (!stat.isDirectory()) return { found: path.basename(link) === SKILL_FILE && stat.isFile() ? [{ file: link, stat, place }] : [] };
   const target = existingRealPath(link);
-  return target ? walkRealFolder(target, walk, place) : [];
+  return target ? { found: walkRealFolder(target, walk, place), target } : { found: [] };
 }
 
 const text = (value) => (typeof value === 'string' ? value : '');

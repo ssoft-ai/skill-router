@@ -148,3 +148,34 @@ test('the Claude Code plugin hands the server its data folder for the stamp', ()
   const { mcpServers } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '.mcp.json'), 'utf8'));
   assert.strictEqual(mcpServers['skill-router'].env.SKILL_ROUTER_DATA_DIR, '${CLAUDE_PLUGIN_DATA}');
 });
+
+function routerWithAddedFolder(name) {
+  const home = path.join(dir, name, 'home');
+  const config = path.join(home, '.claude');
+  const launch = path.join(dir, name, 'launch');
+  const added = path.join(dir, name, 'added');
+  fs.mkdirSync(launch, { recursive: true });
+  const router = createRouter({ agent: 'claude-code', folders: [], env: { CLAUDE_CONFIG_DIR: config, CLAUDE_PROJECT_DIR: launch }, home, cwd: launch });
+  const sent = [];
+  router.onSend((message) => sent.push(message));
+  router.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { capabilities: { roots: {} } } });
+  router.handle({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  router.handle({ jsonrpc: '2.0', id: sent[0].id, result: { roots: [{ uri: pathToFileURL(launch).href }, { uri: pathToFileURL(added).href }] } });
+  return { router, config, launch, added };
+}
+
+test('a Claude Code router returns a skill of an added folder beside the user skill of its name, the user skill first', async () => {
+  const { router, config, added } = routerWithAddedFolder('same-name-added');
+  writeSkill(path.join(config, 'skills'), 'deploy', 'Apply when gazelle releases ship');
+  writeSkill(path.join(added, '.claude', 'skills'), 'deploy', 'Apply when gazelle containers ship to staging');
+  const text = await search(router, 'gazelle containers staging');
+  assert.deepStrictEqual([text.includes('releases ship'), text.includes('containers ship to staging'), text.indexOf('releases ship') < text.indexOf('containers ship')], [true, true, true]);
+});
+
+test('a Claude Code router returns a project skill beside the user skill of its name, the user skill first', async () => {
+  const { router, config, launch } = routerWithAddedFolder('same-name-project');
+  writeSkill(path.join(config, 'skills'), 'review', 'Apply when okapi reviews are written');
+  writeSkill(path.join(launch, '.claude', 'skills'), 'review', 'Apply when okapi reviews are held in the project');
+  const text = await search(router, 'okapi reviews project');
+  assert.deepStrictEqual([text.includes('reviews are written'), text.includes('held in the project'), text.indexOf('reviews are written') < text.indexOf('held in the project')], [true, true, true]);
+});

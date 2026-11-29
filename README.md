@@ -84,7 +84,7 @@ plugin by default, and the reminder on each request.
 
 ## Where it looks
 
-The router returns the skills the agent it is installed in loads, and no other agent's:
+The router reads the skill folders of the agent it is installed in, and no other agent's:
 
 | Installed in | Folders |
 |---|---|
@@ -94,17 +94,19 @@ The router returns the skills the agent it is installed in loads, and no other a
 | | `.claude/skills` in each folder added to the session, such as with `--add-dir` |
 | | the skills of every plugin Claude Code loads |
 | Codex | `.codex/skills` in the session folder and every folder above it up to the repository root |
-| | `~/.codex/skills` (`$CODEX_HOME/skills`), its `.system` folder, and `~/.agents/skills` |
+| | `~/.codex/skills` (`$CODEX_HOME/skills`), `~/.agents/skills`, and the `.system` folder of `~/.codex/skills` |
 | | the admin folder: `%ProgramData%\OpenAI\Codex\skills` or `/etc/codex/skills` |
 | | the skills of every enabled Codex plugin |
 | | `.agents/skills` in the repository root and every folder down to the session folder |
 
 Each call reads the folders again, so a new skill is found at once. Under Claude Code the
 `.claude/skills` folders below the launch folder are the exception: they are found once per
-session, from its start, and again after `/skill-router:update-skill-routes`. Under Claude Code
-a managed skill hides a user skill of the same name, and a user skill hides a project skill of
-that name, as Claude Code does. A folder listed in `permissions.additionalDirectories` is read
-for no skill, as Claude Code reads none there.
+session, from its start, and again after `/skill-router:update-skill-routes`. Skills sharing a
+name are returned together under it, in the order of the table and, within a row, of the
+folders the row names; a skill reached through a link stands at the first folder linking to it,
+and a copy whose description an earlier copy shares is listed under that one. Claude Code
+itself lists one of them, and a skill of an added folder beside it. A folder listed in
+`permissions.additionalDirectories` is read for no skill, as Claude Code reads none there.
 
 ## Limits
 

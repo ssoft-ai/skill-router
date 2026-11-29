@@ -115,19 +115,14 @@ test('accepts a symlinked CODEX_HOME that resolves to the install home', () => {
   assert.deepStrictEqual(codexHomeOf({ env: { CODEX_HOME: link }, home: dir, pluginRoot }), { home: link });
 });
 
-test('gives each Codex root the scope Codex loads it in', () => {
-  const repo = path.join(dir, 'scopes', 'repo');
-  const codexHome = path.join(dir, 'scopes', 'home', '.codex');
+
+test('orders the Codex roots project, user, ~/.agents, system, admin, plugins, repository', () => {
+  const repo = path.join(dir, 'order', 'repo');
+  const codexHome = path.join(dir, 'order', 'home', '.codex');
   fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
   installCodexPlugin(codexHome, 'tools@m');
-  const roots = codexRoots({ codexHome, home: path.join(dir, 'scopes', 'home'), sessionFolder: repo, platform: 'linux', env: {} });
-  assert.deepStrictEqual(Object.fromEntries(roots.map((r) => [`${r.source}:${path.basename(path.dirname(r.folder))}`, r.scope])), {
-    'codex-project:.codex': 'project',
-    'codex-user:.codex': 'user',
-    'codex-user:.agents': 'user',
-    'codex-system:skills': 'common',
-    'codex-admin:codex': 'common',
-    'codex-plugin:tools@m:1.0.0': 'user',
-    'codex-repo:.agents': 'project',
-  });
+  const roots = codexRoots({ codexHome, home: path.join(dir, 'order', 'home'), sessionFolder: repo, platform: 'linux', env: {} });
+  assert.deepStrictEqual(roots.map((r) => r.source), [
+    'codex-project', 'codex-user', 'codex-user', 'codex-system', 'codex-admin', 'codex-plugin:tools@m', 'codex-repo',
+  ]);
 });

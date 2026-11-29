@@ -18,7 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- [index] Returned exactly the skills the agent the router is installed in loads, and no other agent's
+- [index] Read the skill folders of the agent the router is installed in, and no other agent's
+- [index] Returned every skill sharing a name, the higher-priority one first, rather than only one
 
 ## [0.3.0] - 2026-11-14
 
