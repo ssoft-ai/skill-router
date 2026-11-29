@@ -13,21 +13,21 @@ function buildIndex(roots, { maxEntries = DEFAULT_MAX_ENTRIES, cache = new Map()
   const visited = new Set();
   const indexed = new Map();
   const namesBySource = new Set();
-  const take = (found, { source, hiddenBy, real }) => {
+  const take = (found, { source, scope, namespaced, hiddenBy, real }) => {
     for (const { file, stat, place } of found) {
       if (indexed.has(file)) continue;
       const skill = cachedSkill(file, source, cache, stat);
       if (!skill) continue;
       indexed.set(file, { skill, hiddenBy, root: real, place: path.dirname(place) });
-      namesBySource.add(sourceAndName(source, skill.name));
+      for (const holder of [source, !namespaced && scope].filter(Boolean)) namesBySource.add(sourceAndName(holder, skill.name));
     }
   };
   const walks = [];
-  for (const { folder, source, excluded = [], hiddenBy } of roots) {
+  for (const { folder, source, scope, namespaced, excluded = [], hiddenBy } of roots) {
     const real = existingRealPath(folder);
     if (!real) continue;
     const skipped = excluded.map(existingRealPath).filter(Boolean);
-    const walk = { visited, entriesLeft: maxEntries, skipped, links: [], root: { source, hiddenBy, real } };
+    const walk = { visited, entriesLeft: maxEntries, skipped, links: [], root: { source, scope, namespaced, hiddenBy, real } };
     take(walkRealFolder(real, walk, real), walk.root);
     walks.push(walk);
   }
@@ -35,7 +35,7 @@ function buildIndex(roots, { maxEntries = DEFAULT_MAX_ENTRIES, cache = new Map()
     for (let n = 0; n < walk.links.length; n++) take(followLink(walk.links[n].link, walk, walk.links[n].place), walk.root);
   }
   for (const file of cache.keys()) if (!indexed.has(file)) cache.delete(file);
-  const hidden = (hiddenBy, skill) => Boolean(hiddenBy) && namesBySource.has(sourceAndName(hiddenBy, skill.name));
+  const hidden = (hiddenBy, skill) => [hiddenBy ?? []].flat().some((source) => namesBySource.has(sourceAndName(source, skill.name)));
   const listed = [...indexed.values()].filter(({ skill, hiddenBy }) => !hidden(hiddenBy, skill));
   const skills = listed.map(({ skill }) => skill);
   const atPlace = new Map(listed.map((entry) => [entry.place, entry]));

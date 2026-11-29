@@ -146,7 +146,7 @@ test('leaves out a skill of a folder another source hides by a skill of the same
   const codex = writeSkill(path.join(dir, 'hidden', 'codex', 'review'), 'review');
   const index = buildIndex([
     { folder: path.join(dir, 'hidden', 'user'), source: 'claude-user' },
-    { folder: path.join(dir, 'hidden', 'project'), source: 'claude-project', hiddenBy: 'claude-user' },
+    { folder: path.join(dir, 'hidden', 'project'), source: 'claude-project', hiddenBy: ['claude-user'] },
     { folder: path.join(dir, 'hidden', 'codex'), source: 'codex-project' },
   ]);
   assert.deepStrictEqual(index.skills.map((s) => s.path).sort(), [user, own, codex].sort());
