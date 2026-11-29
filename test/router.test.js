@@ -309,3 +309,17 @@ test('refuses a search without words and a limit outside 1 to 20', () => {
   const refused = [{ query: '' }, { query: 'commit', limit: 0 }, { query: 'commit', limit: 21 }, { query: 'commit', limit: 2.5 }];
   for (const args of refused) assert.strictEqual(call('search_skills', args).isError, true, JSON.stringify(args));
 });
+
+test('switches itself off when neither an agent nor folders are given', () => {
+  const logged = [];
+  const off = createRouter({ folders: [], env: {}, home: dir, cwd: dir, log: (line) => logged.push(line) });
+  const init = off.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }).result;
+  const { tools } = off.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' }).result;
+  assert.deepStrictEqual([Object.hasOwn(init, 'instructions'), tools, logged],
+    [false, [], ['skill-router: switched off: no agent named and no skill folders given\n']]);
+});
+
+test('the Claude Code plugin starts the server for Claude Code', () => {
+  const { mcpServers } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '.mcp.json'), 'utf8'));
+  assert.deepStrictEqual(mcpServers['skill-router'].args, ['${CLAUDE_PLUGIN_ROOT}/server.js', '--agent', 'claude-code']);
+});

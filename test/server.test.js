@@ -31,3 +31,8 @@ test('answers MCP requests over standard input and output, one JSON message per 
   assert.deepStrictEqual(responses.map((r) => r.id), [1, 2]);
   assert.strictEqual(responses[1].result.content[0].text.split('\n')[0], 'debugging');
 });
+
+test('exits with status 2 and names the agent it does not know', () => {
+  const run = spawnSync(process.execPath, [serverPath, '--agent', 'cursor'], { input: '', encoding: 'utf8', cwd: dir, timeout: 10000 });
+  assert.deepStrictEqual([run.status, run.stderr], [2, 'skill-router: unknown agent: cursor\n']);
+});

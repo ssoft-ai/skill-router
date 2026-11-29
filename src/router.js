@@ -1,6 +1,6 @@
 'use strict';
 const { createMcpServer } = require('./mcp');
-const { resolveRoots } = require('./sources');
+const { nestedWalkFor, resolveRoots } = require('./sources');
 const { instructionsText, loadText, searchText } = require('./texts');
 const { createTools } = require('./tools');
 const { version } = require('../package.json');
@@ -59,8 +59,18 @@ function instructionsWithTree(tools, limit) {
   }
 }
 
-function createRouter({ folders, env, home, cwd }) {
-  const tools = createTools({ roots: () => resolveRoots({ folders, env, home, cwd }), home });
+function createRouter({ agent, folders, env, home, cwd, log = (line) => process.stderr.write(line) }) {
+  if (!agent && folders.length === 0) return switchedOff('no agent named and no skill folders given', log);
+  const nestedWalk = nestedWalkFor({ agent, folders, env, cwd, log });
+  let session = { roots: [], meta: {}, nested: [] };
+  const tools = createTools({ roots: () => resolveRoots({ agent, folders, env, home, cwd, session }), home });
+  const withSession = (answer) => (args, current) => {
+    if (!agent) return answer(args);
+    return Promise.all([current.roots(), nestedWalk ? nestedWalk.folders() : []]).then(([roots, nested]) => {
+      session = { roots, meta: current.meta, nested };
+      return answer(args);
+    });
+  };
   return createMcpServer({
     name: 'skill-router',
     version,
@@ -68,14 +78,19 @@ function createRouter({ folders, env, home, cwd }) {
     tools: [
       {
         definition: SEARCH_DEFINITION,
-        handler: (args) => searchText(tools.searchSkills(validSearchArguments(args)), tools.shortFolder),
+        handler: withSession((args) => searchText(tools.searchSkills(validSearchArguments(args)), tools.shortFolder)),
       },
       {
         definition: LOAD_DEFINITION,
-        handler: (args) => loadText(tools.loadSkill(args), tools.shownPath, tools.shortFolder),
+        handler: withSession((args) => loadText(tools.loadSkill(args), tools.shownPath, tools.shortFolder)),
       },
     ],
   });
+}
+
+function switchedOff(reason, log) {
+  log(`skill-router: switched off: ${reason}\n`);
+  return createMcpServer({ name: 'skill-router', version, tools: [] });
 }
 
 module.exports = { createRouter };

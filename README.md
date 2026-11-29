@@ -34,17 +34,14 @@ writes that key into `<project>/.claude/settings.local.json` while a session of 
 
 ### Codex
 
-```sh
-git clone https://github.com/ssoft-ai/skill-router.git
-codex mcp add skill-router -- node <clone>/server.js
-```
-
-Codex starts the server and receives both tools; the router has not been checked with a model
-under Codex.
+Register the router as under [Another MCP client](#another-mcp-client), naming the skill folders;
+the router has not been checked with a model under Codex.
 
 ### Another MCP client
 
-Register a local server started by `node <clone>/server.js` over standard input and output.
+Register a local server started by `node <clone>/server.js <folder>...` over standard input and
+output. Started with no folder and outside an agent's plugin, the router switches itself off: it
+offers no tools and names the reason on standard error.
 
 ## How it works
 
@@ -82,22 +79,34 @@ plugin by default, and the reminder on each request.
 
 ## Where it looks
 
-| Skills of | Folders |
-|---|---|
-| Claude Code | `~/.claude/skills` (`$CLAUDE_CONFIG_DIR/skills`), the claude.ai skills of the account included |
-| | `<project>/.claude/skills` |
-| | the skills of every plugin Claude Code loads |
-| Codex | `~/.codex/skills` (`$CODEX_HOME/skills`) and its `.system` folder |
-| | `.agents/skills` and `.codex/skills` in the project and every folder above it up to its git root |
+The router returns the skills the agent it is installed in loads, and no other agent's:
 
-All of them are read, whatever the agent. The project is `$CLAUDE_PROJECT_DIR`, or the folder the
-server starts in. Each call reads the folders again, so a new skill is found at once. A project
-skill named as one of the user's own is left out, as Claude Code hides it.
+| Installed in | Folders |
+|---|---|
+| Claude Code | `.claude/skills` in the managed settings folder (`C:\Program Files\ClaudeCode`, `/Library/Application Support/ClaudeCode`, `/etc/claude-code`) |
+| | `~/.claude/skills` (`$CLAUDE_CONFIG_DIR/skills`), the claude.ai skills of the account included |
+| | `.claude/skills` in the launch folder, in every folder above it up to the repository root, and in every folder below it but `node_modules`, folders whose names start with a dot, and links to folders |
+| | `.claude/skills` in each folder added to the session, such as with `--add-dir` |
+| | the skills of every plugin Claude Code loads |
+
+Each call reads the folders again, so a new skill is found at once. Under Claude Code the
+`.claude/skills` folders below the launch folder are the exception: they are found once per
+session, from its start, and again after `/skill-router:update-skill-routes`. Under Claude Code
+a managed skill hides a user skill of the same name, and a user skill hides a project skill of
+that name, as Claude Code does. A folder listed in `permissions.additionalDirectories` is read
+for no skill, as Claude Code reads none there.
 
 ## Limits
 
 - A skill sharing no word with the query is reached only through the agent's own listing, the
   tree, or a load of the skill holding it.
+- Under Claude Code a `.claude/skills` folder made below the launch folder during a session is
+  found after `/skill-router:update-skill-routes`, which every running session of the plugin
+  heeds. The walk below stops after 200000 entries; the first search or load of a session, and
+  the first after the command, waits for it, which takes longer in a large folder such as a home
+  folder.
+- Under Claude Code the tree in the instructions holds no skill of a `.claude/skills` folder below
+  the launch folder: the walk that finds them ends after the instructions are sent.
 - `load_skill` returns a skill's text: it substitutes no `$ARGUMENTS` or `${CLAUDE_SKILL_DIR}`, for
   which the full folder it returns stands, and applies none of the frontmatter settings, such as
   `allowed-tools` or `model`, that Claude Code's own Skill tool applies.
@@ -107,8 +116,10 @@ skill named as one of the user's own is left out, as Claude Code hides it.
 | Setting | Effect |
 |---|---|
 | `skill_names_only` | the Claude Code plugin's option, see [Claude Code](#claude-code) |
+| `--agent claude-code`, the first arguments to `server.js` | the agent whose folders of [Where it looks](#where-it-looks) are read; the Claude Code plugin passes it |
 | folders given as arguments to `server.js` | replace the folders of [Where it looks](#where-it-looks) |
 | `SKILL_ROUTER_INSTRUCTIONS_LIMIT` | the most characters of the instructions; the tree is cut from its deepest levels to fit, and kept whole when unset |
+| `SKILL_ROUTER_DATA_DIR` | the folder where `/skill-router:update-skill-routes` leaves its mark; the next search walks below the launch folder again once the mark changes; the Claude Code plugin maps it to its data folder |
 
 ## Licence
 

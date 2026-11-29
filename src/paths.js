@@ -17,4 +17,13 @@ function samePath(a, b) {
   return pathKey(a) === pathKey(b);
 }
 
-module.exports = { existingRealPath, pathKey, samePath };
+function foldersUpToRepositoryRoot(start) {
+  const folders = [];
+  for (let dir = path.resolve(start); ; dir = path.dirname(dir)) {
+    folders.push(dir);
+    if (fs.existsSync(path.join(dir, '.git'))) return folders;
+    if (path.dirname(dir) === dir) return [path.resolve(start)];
+  }
+}
+
+module.exports = { existingRealPath, foldersUpToRepositoryRoot, pathKey, samePath };

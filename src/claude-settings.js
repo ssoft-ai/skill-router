@@ -35,4 +35,24 @@ function cachedJsonReader() {
   };
 }
 
-module.exports = { cachedJsonReader, configDirOf, projectDirOf, readJson, settingsFilesByPrecedence };
+const MANAGED_SETTINGS_FOLDERS = {
+  win32: 'C:\\Program Files\\ClaudeCode',
+  darwin: '/Library/Application Support/ClaudeCode',
+};
+
+function managedSkillsFolder(platform = process.platform) {
+  const paths = platform === 'win32' ? path.win32 : path.posix;
+  return paths.join(MANAGED_SETTINGS_FOLDERS[platform] ?? '/etc/claude-code', '.claude', 'skills');
+}
+
+function additionalDirectoriesOf(configDir, projectDir, home = os.homedir(), read = readJson) {
+  return settingsFilesByPrecedence(configDir, projectDir).flatMap((file) => {
+    const listed = read(file)?.permissions?.additionalDirectories;
+    return (Array.isArray(listed) ? listed : []).filter((entry) => typeof entry === 'string' && entry !== '')
+      .map((entry) => (/^~[\\/]/.test(entry) ? path.join(home, entry.slice(2)) : path.resolve(projectDir, entry)));
+  });
+}
+
+module.exports = {
+  additionalDirectoriesOf, cachedJsonReader, configDirOf, managedSkillsFolder, projectDirOf, readJson, settingsFilesByPrecedence,
+};

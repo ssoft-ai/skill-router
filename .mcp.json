@@ -2,8 +2,15 @@
   "mcpServers": {
     "skill-router": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/server.js"],
-      "env": { "SKILL_ROUTER_INSTRUCTIONS_LIMIT": "${CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH:-4096}" },
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server.js",
+        "--agent",
+        "claude-code"
+      ],
+      "env": {
+        "SKILL_ROUTER_INSTRUCTIONS_LIMIT": "${CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH:-4096}",
+        "SKILL_ROUTER_DATA_DIR": "${CLAUDE_PLUGIN_DATA}"
+      },
       "alwaysLoad": true
     }
   }

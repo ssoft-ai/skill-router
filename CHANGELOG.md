@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- [plugin] Added `/skill-router:update-skill-routes`: the next search rereads skills below the launch folder
+
+### Changed
+
+- [router] Switched itself off when started with neither `--agent` nor folders
+
+### Fixed
+
+- [index] Returned exactly the skills the agent the router is installed in loads, and no other agent's
+
 ## [0.3.0] - 2026-11-14
 
 ### Changed
