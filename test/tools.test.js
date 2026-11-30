@@ -151,6 +151,15 @@ test('shows a path inside the home folder from ~, and loads a skill by that path
     [`~${path.sep}skills${path.sep}commit-rules`, 'Use the imperative.\n']);
 });
 
+test('shows a path given through a home reached by a link from ~', () => {
+  const real = path.join(fs.realpathSync.native(dir), 'given-home');
+  const link = path.join(dir, 'given-home-link');
+  fs.mkdirSync(real, { recursive: true });
+  fs.symlinkSync(real, link, 'junction');
+  const shown = createTools({ roots: () => [], home: link }).shownPath(path.join(link, 'skills', 'x'));
+  assert.strictEqual(shown, `~${path.sep}${path.join('skills', 'x')}`);
+});
+
 test('shows a path outside the home folder as it is, a sibling whose name starts as the home name included', () => {
   const target = path.join(skillsDir, 'commit-rules');
   const shown = [path.join(dir, 'home'), path.join(dir, 'sk')].map((home) => createTools({ roots: () => [], home }).shownPath(target));
