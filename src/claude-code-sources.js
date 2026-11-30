@@ -7,19 +7,17 @@ const { existingRealPath, foldersUpToRepositoryRoot, pathKey, samePath } = requi
 const DEFAULT_MAX_ENTRIES = 200000;
 const STAMP_FILE = 'skill-routes.stamp';
 const WALK_CONCURRENCY = 16;
-const USER = { scope: 'user', hiddenBy: ['common'] };
-const PROJECT = { scope: 'project', hiddenBy: ['common', 'user'] };
 
 function claudeCodeRoots({ configDir, claudeStateFile, projectDir, sessionRoots = [], nestedFolders = [], managedDir = managedSkillsFolder(), home }) {
   const syncedFolder = path.join(configDir, 'skills', 'synced');
   const granted = additionalDirectoriesOf(configDir, projectDir, home);
   return [
-    { folder: managedDir, source: 'claude-managed', scope: 'common' },
-    { folder: path.join(configDir, 'skills'), source: 'claude-user', scope: USER.scope, excluded: [syncedFolder], hiddenBy: USER.hiddenBy },
+    { folder: managedDir, source: 'claude-managed' },
+    { folder: path.join(configDir, 'skills'), source: 'claude-user', excluded: [syncedFolder] },
     ...syncedAccountRoots(syncedFolder, claudeStateFile),
-    ...foldersUpToRepositoryRoot(projectDir).map((dir) => ({ folder: path.join(dir, '.claude', 'skills'), source: 'claude-project', ...PROJECT })),
-    ...nestedFolders.map((folder) => ({ folder, source: 'claude-nested', ...PROJECT })),
-    ...addedFolders(sessionRoots, projectDir, granted).map((dir) => ({ folder: path.join(dir, '.claude', 'skills'), source: 'claude-added', ...PROJECT })),
+    ...foldersUpToRepositoryRoot(projectDir).map((dir) => ({ folder: path.join(dir, '.claude', 'skills'), source: 'claude-project' })),
+    ...nestedFolders.map((folder) => ({ folder, source: 'claude-nested' })),
+    ...addedFolders(sessionRoots, projectDir, granted).map((dir) => ({ folder: path.join(dir, '.claude', 'skills'), source: 'claude-added' })),
     ...pluginRoots(configDir, projectDir),
   ];
 }
@@ -107,7 +105,7 @@ function syncedAccountRoots(syncedFolder, claudeStateFile) {
   const account = claudeStateFile && readJson(claudeStateFile)?.oauthAccount;
   const ids = [account?.organizationUuid, account?.accountUuid];
   if (!ids.every((id) => typeof id === 'string' && /^[0-9A-Za-z-]+$/.test(id))) return [];
-  return [{ folder: path.join(syncedFolder, ids.join('_')), source: 'claude-synced', ...USER }];
+  return [{ folder: path.join(syncedFolder, ids.join('_')), source: 'claude-synced' }];
 }
 
 function pluginRoots(configDir, projectDir) {
@@ -116,7 +114,7 @@ function pluginRoots(configDir, projectDir) {
     for (const { install, manifest } of manifests) {
       const declared = [manifest.skills ?? []].flat().filter((folder) => typeof folder === 'string');
       for (const folder of ['skills', ...declared]) {
-        roots.push({ folder: path.resolve(install.installPath, folder), source: `plugin:${id}`, scope: typeof install.projectPath === 'string' ? 'project' : 'user', namespaced: true });
+        roots.push({ folder: path.resolve(install.installPath, folder), source: `plugin:${id}` });
       }
     }
   }

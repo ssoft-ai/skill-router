@@ -139,17 +139,14 @@ test('keeps two skills of the same name, each under its path', () => {
   );
 });
 
-test('leaves out a skill of a folder another source hides by a skill of the same name, as Claude Code hides a project skill', () => {
-  const user = writeSkill(path.join(dir, 'hidden', 'user', 'review'), 'review');
-  writeSkill(path.join(dir, 'hidden', 'project', 'review'), 'review');
-  const own = writeSkill(path.join(dir, 'hidden', 'project', 'deploy'), 'deploy');
-  const codex = writeSkill(path.join(dir, 'hidden', 'codex', 'review'), 'review');
+test('keeps every skill sharing a name, in the order of its roots', () => {
+  const user = writeSkill(path.join(dir, 'same-name', 'user', 'review'), 'review');
+  const project = writeSkill(path.join(dir, 'same-name', 'project', 'review'), 'review');
   const index = buildIndex([
-    { folder: path.join(dir, 'hidden', 'user'), source: 'claude-user' },
-    { folder: path.join(dir, 'hidden', 'project'), source: 'claude-project', hiddenBy: ['claude-user'] },
-    { folder: path.join(dir, 'hidden', 'codex'), source: 'codex-project' },
+    { folder: path.join(dir, 'same-name', 'user'), source: 'claude-user' },
+    { folder: path.join(dir, 'same-name', 'project'), source: 'claude-project' },
   ]);
-  assert.deepStrictEqual(index.skills.map((s) => s.path).sort(), [user, own, codex].sort());
+  assert.deepStrictEqual(index.skills.map((s) => s.path), [user, project]);
 });
 
 test('lists a skill once when two configured folders overlap', () => {
@@ -342,4 +339,78 @@ test('follows a link another configured folder holds into the folder one configu
 test('skips a configured folder that does not exist', () => {
   const index = buildIndex([{ folder: path.join(dir, 'missing'), source: 'test' }]);
   assert.deepStrictEqual(index.skills, []);
+});
+
+test('keeps a skill linked into an earlier root before a same-name skill stored in a later root', () => {
+  const store = path.join(dir, 'linked-rank', 'store');
+  const user = path.join(dir, 'linked-rank', 'user');
+  writeSkill(path.join(store, 'deploy'), 'deploy', 'user deploy');
+  writeSkill(path.join(dir, 'linked-rank', 'project', 'deploy'), 'deploy', 'project deploy');
+  fs.mkdirSync(user, { recursive: true });
+  fs.symlinkSync(path.join(store, 'deploy'), path.join(user, 'deploy'), 'junction');
+  const index = buildIndex([
+    { folder: user, source: 'claude-user' },
+    { folder: path.join(dir, 'linked-rank', 'project'), source: 'claude-project' },
+  ]);
+  assert.deepStrictEqual(index.skills.map((s) => s.description), ['user deploy', 'project deploy']);
+});
+
+test('gives a skill linked from an earlier root into a later one the earlier root\'s place', () => {
+  const base = path.join(dir, 'linked-into-later');
+  const user = path.join(base, 'user');
+  const project = path.join(base, 'project');
+  writeSkill(path.join(project, 'deploy'), 'deploy', 'project deploy');
+  writeSkill(path.join(base, 'synced', 'deploy'), 'deploy', 'synced deploy');
+  fs.mkdirSync(user, { recursive: true });
+  fs.symlinkSync(path.join(project, 'deploy'), path.join(user, 'deploy'), 'junction');
+  const index = buildIndex([
+    { folder: user, source: 'claude-user' },
+    { folder: path.join(base, 'synced'), source: 'claude-synced' },
+    { folder: project, source: 'claude-project' },
+  ]);
+  assert.deepStrictEqual(index.skills.map((s) => s.description), ['project deploy', 'synced deploy']);
+});
+
+test('gives a skill reached through a chain of links the place of the first root the chain starts in', () => {
+  const base = path.join(dir, 'linked-chain');
+  writeSkill(path.join(base, 'store', 'deploy'), 'deploy', 'store deploy');
+  writeSkill(path.join(base, 'synced', 'deploy'), 'deploy', 'synced deploy');
+  fs.mkdirSync(path.join(base, 'project', 'team'), { recursive: true });
+  fs.mkdirSync(path.join(base, 'user'), { recursive: true });
+  fs.symlinkSync(path.join(base, 'store', 'deploy'), path.join(base, 'project', 'team', 'deploy'), 'junction');
+  fs.symlinkSync(path.join(base, 'project', 'team'), path.join(base, 'user', 'team'), 'junction');
+  const index = buildIndex(['user', 'synced', 'project'].map((name) => ({ folder: path.join(base, name), source: name })));
+  assert.deepStrictEqual(index.skills.map((s) => s.description), ['store deploy', 'synced deploy']);
+});
+
+test('gives a SKILL.md linked inside a linked folder the place of the root linking to the folder', (t) => {
+  const base = path.join(dir, 'linked-file-chain');
+  writeSkill(path.join(base, 'store', 'deploy'), 'deploy', 'store deploy');
+  writeSkill(path.join(base, 'synced', 'deploy'), 'deploy', 'synced deploy');
+  fs.mkdirSync(path.join(base, 'project', 'team', 'deploy'), { recursive: true });
+  fs.mkdirSync(path.join(base, 'user'), { recursive: true });
+  try {
+    fs.symlinkSync(path.join(base, 'store', 'deploy', 'SKILL.md'), path.join(base, 'project', 'team', 'deploy', 'SKILL.md'), 'file');
+  } catch (error) {
+    if (error.code === 'EPERM') return t.skip('this account may not create file links');
+    throw error;
+  }
+  fs.symlinkSync(path.join(base, 'project', 'team'), path.join(base, 'user', 'team'), 'junction');
+  const index = buildIndex(['user', 'synced', 'project'].map((name) => ({ folder: path.join(base, name), source: name })));
+  assert.deepStrictEqual(index.skills.map((s) => s.description), ['store deploy', 'synced deploy']);
+});
+
+test('leaves the place of a skill in a dot folder below a link target to its own root', () => {
+  const base = path.join(dir, 'linked-above-root');
+  const repo = path.join(base, 'repo');
+  writeSkill(path.join(repo, '.claude', 'skills', 'deploy'), 'deploy', 'project deploy');
+  writeSkill(path.join(base, 'synced', 'deploy'), 'deploy', 'synced deploy');
+  fs.mkdirSync(path.join(base, 'user'), { recursive: true });
+  fs.symlinkSync(repo, path.join(base, 'user', 'repo'), 'junction');
+  const index = buildIndex([
+    { folder: path.join(base, 'user'), source: 'user' },
+    { folder: path.join(base, 'synced'), source: 'synced' },
+    { folder: path.join(repo, '.claude', 'skills'), source: 'project' },
+  ]);
+  assert.deepStrictEqual(index.skills.map((s) => s.description), ['synced deploy', 'project deploy']);
 });

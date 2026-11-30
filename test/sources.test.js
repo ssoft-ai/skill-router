@@ -86,13 +86,13 @@ test("searches the user's and the project's Claude Code skill folders", () => {
   const managedDir = path.join(dir, 'claude', 'managed');
   const roots = claudeCodeRoots({ configDir, projectDir, managedDir });
   assert.deepStrictEqual(roots.filter((r) => r.source.startsWith('claude-')), [
-    { folder: managedDir, source: 'claude-managed', scope: 'common' },
-    { folder: path.join(configDir, 'skills'), source: 'claude-user', scope: 'user', excluded: [path.join(configDir, 'skills', 'synced')], hiddenBy: ['common'] },
-    { folder: path.join(projectDir, '.claude', 'skills'), source: 'claude-project', scope: 'project', hiddenBy: ['common', 'user'] },
+    { folder: managedDir, source: 'claude-managed' },
+    { folder: path.join(configDir, 'skills'), source: 'claude-user', excluded: [path.join(configDir, 'skills', 'synced')] },
+    { folder: path.join(projectDir, '.claude', 'skills'), source: 'claude-project' },
   ]);
 });
 
-test('gives each Claude Code root the scope Claude Code loads it in', () => {
+test('orders the Claude Code roots managed, user, synced, project, below the launch folder, added, plugins', () => {
   const base = path.join(dir, 'claude-scopes');
   const configDir = path.join(base, 'config');
   const projectDir = path.join(base, 'project');
@@ -104,20 +104,12 @@ test('gives each Claude Code root the scope Claude Code loads it in', () => {
   writeJson(path.join(configDir, '.claude.json'), { oauthAccount: { organizationUuid: 'org-1', accountUuid: 'acc-1' } });
   const roots = claudeCodeRoots({ configDir, claudeStateFile: path.join(configDir, '.claude.json'), projectDir,
     managedDir: path.join(base, 'managed'), sessionRoots: [added], nestedFolders: [below] });
-  const scopes = Object.fromEntries(roots.map((r) => [r.source, r.scope]));
-  assert.deepStrictEqual(scopes, {
-    'claude-managed': 'common',
-    'claude-user': 'user',
-    'claude-synced': 'user',
-    'claude-project': 'project',
-    'claude-nested': 'project',
-    'claude-added': 'project',
-    'plugin:mine@m': 'user',
-    'plugin:ours@m': 'project',
-  });
+  assert.deepStrictEqual(roots.map((r) => r.source), [
+    'claude-managed', 'claude-user', 'claude-synced', 'claude-project', 'claude-nested', 'claude-added', 'plugin:mine@m', 'plugin:ours@m',
+  ]);
 });
 
-test('a user skill hides a project skill of the same name, and a plugin skill stands beside both', () => {
+test('keeps every Claude Code skill sharing a name, the user\'s before the project\'s and a plugin\'s after both', () => {
   const base = path.join(dir, 'claude-precedence');
   const configDir = path.join(base, 'config');
   const projectDir = path.join(base, 'project');
@@ -134,7 +126,7 @@ test('a user skill hides a project skill of the same name, and a plugin skill st
     fs.writeFileSync(path.join(folder, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${text}\n---\n`);
   }
   const index = buildIndex(claudeCodeRoots({ configDir, projectDir, managedDir: path.join(base, 'managed') }));
-  assert.deepStrictEqual(index.skills.map((s) => s.description).sort(), ['plugin deploy', 'plugin review', 'project deploy', 'user review']);
+  assert.deepStrictEqual(index.skills.filter((s) => s.name === 'review').map((s) => s.description), ['user review', 'project review', 'plugin review']);
 });
 
 test('reads no Codex folder for Claude Code', () => {
@@ -257,7 +249,7 @@ test('reads .claude/skills of each root folder once, unless additionalDirectorie
   assert.deepStrictEqual(roots.filter((r) => r.source === 'claude-added').map((r) => r.folder), [path.join(fs.realpathSync.native(added), '.claude', 'skills')]);
 });
 
-test('a managed skill hides a user skill of the same name', () => {
+test('keeps a user skill sharing a name with a managed skill, after it', () => {
   const base = path.join(dir, 'claude-managed');
   const configDir = path.join(base, 'config');
   const managedDir = path.join(base, 'managed');
@@ -266,7 +258,7 @@ test('a managed skill hides a user skill of the same name', () => {
     fs.writeFileSync(path.join(folder, 'SKILL.md'), `---\nname: review\ndescription: ${text}\n---\n`);
   }
   const index = buildIndex(claudeCodeRoots({ configDir, projectDir: path.join(base, 'p'), managedDir }));
-  assert.deepStrictEqual(index.skills.map((s) => s.description), ['managed']);
+  assert.deepStrictEqual(index.skills.map((s) => s.description), ['managed', 'user']);
 });
 
 test('takes the managed skills folder of each platform', () => {

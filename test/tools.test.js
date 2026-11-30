@@ -114,19 +114,6 @@ test('lists neither of two skills linked into each other\'s folders under the ot
   assert.deepStrictEqual(['a', 'b'].map((f) => insideOf(tools, path.join(root, f))), [[], []]);
 });
 
-test('lists as narrower only a skill the load takes, though a link puts it in a root that does not hide its name', () => {
-  const user = path.join(dir, 'loadable-user');
-  const project = path.join(dir, 'loadable-project');
-  const codex = path.join(dir, 'loadable-codex');
-  writeNamed(user, 'dup', 'dup');
-  writeNamed(project, path.join('store', 'dup'), 'dup');
-  writeNamed(codex, 'parent', 'parent');
-  fs.symlinkSync(path.join(project, 'store', 'dup'), path.join(codex, 'parent', 'dup'), 'junction');
-  const roots = [{ folder: user, source: 'user' }, { folder: project, source: 'project', hiddenBy: 'user' }, { folder: codex, source: 'codex' }];
-  const tools = createTools({ roots: () => roots });
-  assert.deepStrictEqual(insideOf(tools, path.join(codex, 'parent')), []);
-});
-
 test('lists the nearest level where two roots cover the same folders', () => {
   const root = path.join(dir, 'overlapping-roots');
   writeNamed(root, 'top', 'top');
@@ -136,28 +123,17 @@ test('lists the nearest level where two roots cover the same folders', () => {
   assert.deepStrictEqual([insideOf(tools, path.join(root, 'top')), insideOf(tools, path.join(root, 'top', 'group', 'mid'))], [['mid'], ['leaf']]);
 });
 
-test('hides a skill linked into a root that hides its name, as a copy stored there would be', () => {
+test('lists a skill linked into a later root once, under the root that holds it', () => {
   const user = path.join(dir, 'alias-user');
   const project = path.join(dir, 'alias-project');
   writeNamed(user, 'ops', 'ops');
   writeNamed(project, 'team', 'team');
   writeNamed(project, path.join('team', 'roster'), 'roster');
   fs.symlinkSync(path.join(user, 'ops'), path.join(project, 'team', 'ops'), 'junction');
-  const tools = createTools({ roots: () => [{ folder: user, source: 'user' }, { folder: project, source: 'project', hiddenBy: 'user' }] });
-  assert.deepStrictEqual(insideOf(tools, path.join(project, 'team')), ['roster']);
-});
-
-test('lists a skill below a hidden skill under the skill above it, by the path through the hidden skill\'s folder', () => {
-  const user = path.join(dir, 'hidden-user');
-  const project = path.join(dir, 'hidden-project');
-  const write = writeNamed;
-  write(user, 'ops', 'ops');
-  write(project, 'team', 'team');
-  write(project, path.join('team', 'ops'), 'ops');
-  write(project, path.join('team', 'ops', 'runbook'), 'runbook');
-  write(project, path.join('team', 'roster'), 'roster');
-  const tools = createTools({ roots: () => [{ folder: user, source: 'user' }, { folder: project, source: 'project', hiddenBy: 'user' }] });
-  assert.deepStrictEqual(tools.loadSkill({ path: path.join(project, 'team') }).inside.map((r) => r.name), ['roster', 'runbook']);
+  const tools = createTools({ roots: () => [{ folder: user, source: 'user' }, { folder: project, source: 'project' }] });
+  const found = tools.searchSkills({ query: 'ops' });
+  assert.deepStrictEqual([insideOf(tools, path.join(project, 'team')), found.map((r) => [r.name, r.skills.map((s) => s.path)])],
+    [['roster'], [['ops', [fs.realpathSync.native(path.join(user, 'ops', 'SKILL.md'))]]]]);
 });
 
 test('load drops the frontmatter of a SKILL.md as the index reads it, a byte order mark and CRLF line ends included', () => {

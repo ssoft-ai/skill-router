@@ -15,13 +15,13 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$
 function codexRoots({ codexHome, home, sessionFolder, platform = process.platform, env = process.env }) {
   const chain = sessionFolder ? foldersUpToRepositoryRoot(sessionFolder) : [];
   return [
-    ...chain.map((dir) => ({ folder: path.join(dir, '.codex', 'skills'), source: 'codex-project', scope: 'project' })),
-    { folder: path.join(codexHome, 'skills'), source: 'codex-user', scope: 'user' },
-    { folder: path.join(home, '.agents', 'skills'), source: 'codex-user', scope: 'user' },
-    { folder: path.join(codexHome, 'skills', '.system'), source: 'codex-system', scope: 'common' },
-    { folder: adminSkillsFolder(platform, env), source: 'codex-admin', scope: 'common' },
+    ...chain.map((dir) => ({ folder: path.join(dir, '.codex', 'skills'), source: 'codex-project' })),
+    { folder: path.join(codexHome, 'skills'), source: 'codex-user' },
+    { folder: path.join(home, '.agents', 'skills'), source: 'codex-user' },
+    { folder: path.join(codexHome, 'skills', '.system'), source: 'codex-system' },
+    { folder: adminSkillsFolder(platform, env), source: 'codex-admin' },
     ...codexPluginRoots(codexHome),
-    ...[...chain].reverse().map((dir) => ({ folder: path.join(dir, '.agents', 'skills'), source: 'codex-repo', scope: 'project' })),
+    ...[...chain].reverse().map((dir) => ({ folder: path.join(dir, '.agents', 'skills'), source: 'codex-repo' })),
   ];
 }
 
@@ -37,7 +37,7 @@ function codexPluginRoots(codexHome) {
     const base = path.join(codexHome, 'plugins', 'cache', id.slice(at + 1), id.slice(0, at));
     const version = activeVersion(base);
     if (!version) return [];
-    return pluginSkillFolders(path.join(base, version)).map((folder) => ({ folder, source: `codex-plugin:${id}`, scope: 'user' }));
+    return pluginSkillFolders(path.join(base, version)).map((folder) => ({ folder, source: `codex-plugin:${id}` }));
   });
 }
 
