@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { claudeCodeRoots, resolveRoots, walkNestedSkillFolders } = require('../src/sources');
+const holdersOf = (d) => ['.claude', '.codex', '.agents', '.cursor', '.gemini', '.github', '.opencode'].map((h) => path.join(d, h, 'skills'));
 const { managedSkillsFolder } = require('../src/claude-settings');
 const { buildIndex } = require('../src/index');
 const { enable, installPlugin, writeJson } = require('../test-support/plugins');
@@ -80,19 +81,19 @@ test('skips a malformed plugin entry and keeps the other folders', () => {
   assert.ok(roots.some((r) => r.source === 'claude-user'));
 });
 
-test("searches the user's and the project's Claude Code skill folders", () => {
+test("searches Claude Code's own folders and every agent's project folders", () => {
   const configDir = path.join(dir, 'claude', 'config');
   const projectDir = path.join(dir, 'claude', 'project');
   const managedDir = path.join(dir, 'claude', 'managed');
   const roots = claudeCodeRoots({ configDir, projectDir, managedDir });
-  assert.deepStrictEqual(roots.filter((r) => r.source.startsWith('claude-')), [
+  assert.deepStrictEqual(roots.filter((r) => r.source.startsWith('claude-') || r.source === 'project'), [
     { folder: managedDir, source: 'claude-managed' },
     { folder: path.join(configDir, 'skills'), source: 'claude-user', excluded: [path.join(configDir, 'skills', 'synced')] },
-    { folder: path.join(projectDir, '.claude', 'skills'), source: 'claude-project' },
+    ...holdersOf(projectDir).map((folder) => ({ folder, source: 'project' })),
   ]);
 });
 
-test('orders the Claude Code roots managed, user, synced, project, below the launch folder, added, plugins', () => {
+test('orders the Claude Code roots managed, user, synced, ~/.agents, project, below the launch folder, added, plugins', () => {
   const base = path.join(dir, 'claude-scopes');
   const configDir = path.join(base, 'config');
   const projectDir = path.join(base, 'project');
@@ -103,9 +104,10 @@ test('orders the Claude Code roots managed, user, synced, project, below the lau
   installPlugin(configDir, 'ours@m', { scope: 'project', projectPath: projectDir });
   writeJson(path.join(configDir, '.claude.json'), { oauthAccount: { organizationUuid: 'org-1', accountUuid: 'acc-1' } });
   const roots = claudeCodeRoots({ configDir, claudeStateFile: path.join(configDir, '.claude.json'), projectDir,
-    managedDir: path.join(base, 'managed'), sessionRoots: [added], nestedFolders: [below] });
+    managedDir: path.join(base, 'managed'), sessionRoots: [added], nestedFolders: [below], home: path.join(base, 'home') });
   assert.deepStrictEqual(roots.map((r) => r.source), [
-    'claude-managed', 'claude-user', 'claude-synced', 'claude-project', 'claude-nested', 'claude-added', 'plugin:mine@m', 'plugin:ours@m',
+    'claude-managed', 'claude-user', 'claude-synced', 'user-shared', 'project', 'project', 'project', 'project', 'project', 'project', 'project', 'project',
+    'claude-added', 'claude-added', 'claude-added', 'claude-added', 'claude-added', 'claude-added', 'claude-added', 'plugin:mine@m', 'plugin:ours@m',
   ]);
 });
 
@@ -129,28 +131,32 @@ test('keeps every Claude Code skill sharing a name, the user\'s before the proje
   assert.deepStrictEqual(index.skills.filter((s) => s.name === 'review').map((s) => s.description), ['user review', 'project review', 'plugin review']);
 });
 
-test('reads no Codex folder for Claude Code', () => {
-  const env = { CODEX_HOME: path.join(dir, 'no-codex', 'cx') };
-  const roots = resolveRoots({ agent: 'claude-code', folders: [], env, home: path.join(dir, 'no-codex', 'home'), cwd: path.join(dir, 'no-codex', 'cwd') });
-  const foreign = roots.filter((r) => r.source.startsWith('codex') || /[\\/]\.(codex|agents)[\\/]/.test(r.folder));
+test('reads no folder of the Codex instance for Claude Code, launched in the home folder or not', () => {
+  const home = path.join(dir, 'no-codex', 'home');
+  const codexSkills = (env) => path.join(env.CODEX_HOME ?? path.join(home, '.codex'), 'skills');
+  const other = path.join(dir, 'no-codex', 'other');
+  const foreign = [{ CLAUDE_PROJECT_DIR: home }, { CODEX_HOME: path.join(other, '.codex'), CLAUDE_PROJECT_DIR: other }]
+    .flatMap((env) => resolveRoots({ agent: 'claude-code', folders: [], env, home, cwd: home })
+      .filter((r) => r.source.startsWith('codex') || path.resolve(r.folder) === path.resolve(codexSkills(env))));
   assert.deepStrictEqual(foreign, []);
 });
 
-test('reads .claude/skills of every folder from the launch folder up to the repository root', () => {
+test('reads every agent\'s project skill folders from the launch folder up to the repository root', () => {
   const repo = path.join(dir, 'claude-walk', 'repo');
   const launch = path.join(repo, 'a', 'b');
   fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
   fs.mkdirSync(launch, { recursive: true });
-  const folders = claudeCodeRoots({ configDir: path.join(dir, 'none'), projectDir: launch }).filter((r) => r.source === 'claude-project').map((r) => r.folder);
-  assert.deepStrictEqual(folders, [launch, path.join(repo, 'a'), repo].map((d) => path.join(d, '.claude', 'skills')));
+  const folders = claudeCodeRoots({ configDir: path.join(dir, 'none'), projectDir: launch }).filter((r) => r.source === 'project').map((r) => r.folder);
+  assert.deepStrictEqual(folders, [launch, path.join(repo, 'a'), repo].flatMap(holdersOf));
 });
 
-test('reads .claude/skills below the launch folder, skipping node_modules and dot folders', async () => {
+test('reads every agent\'s skill folders below the launch folder, skipping node_modules and dot folders', async () => {
   const launch = path.join(dir, 'claude-below');
-  for (const sub of ['pkg/api', 'pkg/web/deep', 'node_modules/lib', '.hidden/x']) fs.mkdirSync(path.join(launch, sub, '.claude', 'skills'), { recursive: true });
+  const found = [['pkg/api', '.claude'], ['pkg/web/deep', '.agents'], ['pkg/tool', '.codex']];
+  for (const [sub, holder] of [...found, ['node_modules/lib', '.claude'], ['.hidden/x', '.agents']]) fs.mkdirSync(path.join(launch, sub, holder, 'skills'), { recursive: true });
   fs.mkdirSync(path.join(launch, '.claude', 'skills'), { recursive: true });
   assert.deepStrictEqual((await walkNestedSkillFolders(launch)).sort(),
-    ['pkg/api', 'pkg/web/deep'].map((sub) => path.join(launch, sub, '.claude', 'skills')).sort());
+    found.map(([sub, holder]) => path.join(launch, sub, holder, 'skills')).sort());
 });
 
 test('reads .claude/skills at any depth below the launch folder', async () => {
@@ -166,8 +172,8 @@ test('stops the walk below the launch folder after the most entries it is given'
   assert.strictEqual((await walkNestedSkillFolders(launch, { maxEntries: 8 })).length, 3);
 });
 
-const { createNestedWalk } = require('../src/claude-code-sources');
-const { nestedWalkFor } = require('../src/sources');
+const { createNestedWalk } = require('../src/project-sources');
+const { nestedWalksFor } = require('../src/sources');
 
 function countingWalk() {
   const walk = () => {
@@ -230,14 +236,13 @@ test('names on standard error a walk below the launch folder that fails, and ret
   assert.deepStrictEqual([folders, lines], [[], ['skill-router: the walk below launch failed: disk gone\n']]);
 });
 
-test('walks below the launch folder only for Claude Code with no folders given', () => {
-  const env = { CLAUDE_PROJECT_DIR: path.join(dir, 'none') };
-  const walks = [['codex', []], ['claude-code', [dir]], ['claude-code', []]]
-    .map(([agent, folders]) => nestedWalkFor({ agent, folders, env, cwd: dir }) !== null);
-  assert.deepStrictEqual(walks, [false, false, true]);
+test('walks below the launch folder for any agent with no folders given', () => {
+  const walks = [['codex', []], ['claude-code', [dir]], ['claude-code', []], [undefined, []]]
+    .map(([agent, folders]) => nestedWalksFor({ agent, folders, env: {} }) !== null);
+  assert.deepStrictEqual(walks, [true, false, true, false]);
 });
 
-test('reads .claude/skills of each root folder once, unless additionalDirectories lists it', () => {
+test('reads every agent\'s skill folders of each added folder once, unless additionalDirectories lists it', () => {
   const base = path.join(dir, 'claude-added');
   const configDir = path.join(base, 'config');
   const projectDir = path.join(base, 'project');
@@ -246,7 +251,7 @@ test('reads .claude/skills of each root folder once, unless additionalDirectorie
   for (const d of [projectDir, added, granted]) fs.mkdirSync(d, { recursive: true });
   writeJson(path.join(configDir, 'settings.json'), { permissions: { additionalDirectories: [granted] } });
   const roots = claudeCodeRoots({ configDir, projectDir, sessionRoots: [projectDir, added, `${added}${path.sep}`, granted] });
-  assert.deepStrictEqual(roots.filter((r) => r.source === 'claude-added').map((r) => r.folder), [path.join(fs.realpathSync.native(added), '.claude', 'skills')]);
+  assert.deepStrictEqual(roots.filter((r) => r.source === 'claude-added').map((r) => r.folder), holdersOf(fs.realpathSync.native(added)));
 });
 
 test('keeps a user skill sharing a name with a managed skill, after it', () => {
@@ -277,19 +282,19 @@ test('searches only the configured folders when some are given', () => {
   ]);
 });
 
-const claudeFolders = (roots) => roots.filter((r) => ['claude-user', 'claude-project'].includes(r.source)).map((r) => r.folder);
+const claudeFolders = (roots) => roots.filter((r) => ['claude-user', 'project'].includes(r.source)).map((r) => r.folder);
 
 test('takes the Claude Code configuration and project folders from the environment first', () => {
   const env = { CLAUDE_CONFIG_DIR: path.join(dir, 'cc'), CODEX_HOME: path.join(dir, 'cx'), CLAUDE_PROJECT_DIR: path.join(dir, 'pr') };
   const roots = resolveRoots({ agent: 'claude-code', folders: [], env, home: path.join(dir, 'home'), cwd: path.join(dir, 'cwd') });
-  assert.deepStrictEqual(claudeFolders(roots), [path.join(dir, 'cc', 'skills'), path.join(dir, 'pr', '.claude', 'skills')]);
+  assert.deepStrictEqual(claudeFolders(roots), [path.join(dir, 'cc', 'skills'), ...holdersOf(path.join(dir, 'pr'))]);
 });
 
 test('falls back to the home and working folders when the environment names none', () => {
   const home = path.join(dir, 'home');
   const cwd = path.join(dir, 'cwd');
   const roots = resolveRoots({ agent: 'claude-code', folders: [], env: {}, home, cwd });
-  assert.deepStrictEqual(claudeFolders(roots), [path.join(home, '.claude', 'skills'), path.join(cwd, '.claude', 'skills')]);
+  assert.deepStrictEqual(claudeFolders(roots), [path.join(home, '.claude', 'skills'), ...holdersOf(cwd)]);
 });
 
 test("lists Claude Code's managed folder first, then the user's, the project's and last the plugins'", () => {
@@ -299,7 +304,7 @@ test("lists Claude Code's managed folder first, then the user's, the project's a
   writeJson(path.join(configDir, '.claude.json'), { oauthAccount: { organizationUuid: 'org-1', accountUuid: 'acc-1' } });
   const roots = claudeCodeRoots({ configDir, claudeStateFile: path.join(configDir, '.claude.json'), projectDir });
   const sources = roots.map((r) => r.source).filter((source, n, all) => all.indexOf(source) === n);
-  assert.deepStrictEqual(sources, ['claude-managed', 'claude-user', 'claude-synced', 'claude-project', 'plugin:tools@m']);
+  assert.deepStrictEqual(sources, ['claude-managed', 'claude-user', 'claude-synced', 'project', 'plugin:tools@m']);
 });
 
 const account = { organizationUuid: 'org-1', accountUuid: 'acc-2' };
@@ -340,5 +345,20 @@ test('compares a root folder and a granted folder by their real paths', () => {
   fs.symlinkSync(added, addedLink, 'junction');
   writeJson(path.join(configDir, 'settings.json'), { permissions: { additionalDirectories: [grantedLink] } });
   const roots = claudeCodeRoots({ configDir, projectDir: path.join(base, 'p'), sessionRoots: [granted, added, addedLink] });
-  assert.deepStrictEqual(roots.filter((r) => r.source === 'claude-added').map((r) => r.folder), [path.join(fs.realpathSync.native(added), '.claude', 'skills')]);
+  assert.deepStrictEqual(roots.filter((r) => r.source === 'claude-added').map((r) => r.folder), holdersOf(fs.realpathSync.native(added)));
+});
+
+test('reads no skill folder of an added folder inside an agent\'s own folder', () => {
+  const base = path.join(dir, 'added-instance');
+  const configDir = path.join(base, 'config');
+  const codexHome = path.join(base, 'home', '.codex');
+  fs.mkdirSync(codexHome, { recursive: true });
+  const roots = claudeCodeRoots({ configDir, projectDir: path.join(base, 'p'), sessionRoots: [codexHome], instanceHomes: [codexHome] });
+  assert.deepStrictEqual(roots.filter((r) => r.source === 'claude-added'), []);
+});
+
+test('lists the skill folders of one folder below the launch folder in the order of the project skill folders', async () => {
+  const launch = path.join(dir, 'holder-order');
+  for (const holder of ['.opencode', '.github', '.codex', '.gemini', '.agents', '.cursor', '.claude']) fs.mkdirSync(path.join(launch, 'pkg', holder, 'skills'), { recursive: true });
+  assert.deepStrictEqual(await walkNestedSkillFolders(launch), holdersOf(path.join(launch, 'pkg')));
 });

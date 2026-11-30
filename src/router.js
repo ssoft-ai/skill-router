@@ -1,7 +1,7 @@
 'use strict';
 const { SESSION_CAPABILITIES, codexHomeOf, sessionFolderOf } = require('./codex-sources');
 const { createMcpServer } = require('./mcp');
-const { nestedWalkFor, resolveRoots } = require('./sources');
+const { launchFolderOf, nestedWalksFor, resolveRoots } = require('./sources');
 const { instructionsText, loadText, searchText } = require('./texts');
 const { createTools } = require('./tools');
 const { version } = require('../package.json');
@@ -70,12 +70,15 @@ function createRouter({ agent, folders, env, home, cwd, pluginRoot, log = (line)
     return switchedOff(`installed in ${codexHome.mismatch.installed}, while Codex's home is ${codexHome.mismatch.expected}`, log);
   }
   const underCodex = codexHome !== undefined;
-  const nestedWalk = nestedWalkFor({ agent, folders, env, cwd, log });
+  const nestedWalks = nestedWalksFor({ agent, folders, env, log });
+  const startedIn = nestedWalks && launchFolderOf({ agent, env, cwd, meta: {} });
+  if (startedIn) nestedWalks.folders(startedIn);
   let session = { roots: [], meta: {}, nested: [] };
   const tools = createTools({ roots: () => resolveRoots({ agent, folders, env, home, cwd, session }), home });
   const withSession = (answer) => (args, current) => {
     if (!agent) return answer(args);
-    return Promise.all([current.roots(), nestedWalk ? nestedWalk.folders() : []]).then(([roots, nested]) => {
+    const launch = nestedWalks && launchFolderOf({ agent, env, cwd, meta: current.meta });
+    return Promise.all([current.roots(), launch ? nestedWalks.folders(launch) : []]).then(([roots, nested]) => {
       session = { roots, meta: current.meta, nested };
       return answer(args);
     });
