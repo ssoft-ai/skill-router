@@ -3,7 +3,7 @@ const path = require('node:path');
 const { claudeCodeRoots, loadedPlugins } = require('./claude-code-sources');
 const { configDirOf, managedSkillsFolder, projectDirOf } = require('./claude-settings');
 const { adminSkillsFolder, codexRoots, sessionFolderOf } = require('./codex-sources');
-const { createNestedWalks, walkNestedSkillFolders } = require('./project-sources');
+const { createNestedWalks, namedTags, walkNestedSkillFolders } = require('./project-sources');
 
 const codexHomeIn = (env, home) => env.CODEX_HOME || path.join(home, '.codex');
 
@@ -18,7 +18,11 @@ function instanceHomesOf(env, home) {
 }
 
 function resolveRoots({ agent, folders, env, home, cwd, session = { roots: [], meta: {}, nested: [] } }) {
-  if (folders.length > 0) return folders.map((folder) => ({ folder: path.resolve(cwd, folder), source: 'configured' }));
+  if (folders.length > 0) {
+    const resolved = folders.map((folder) => path.resolve(cwd, folder));
+    const tags = namedTags('folder', resolved);
+    return resolved.map((folder, n) => ({ folder, source: 'configured', tag: tags[n] }));
+  }
   const instanceHomes = instanceHomesOf(env, home);
   if (agent === 'claude-code') {
     return claudeCodeRoots({

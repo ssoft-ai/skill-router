@@ -124,3 +124,4 @@ test('orders the Codex roots admin, user, system, ~/.agents, project, plugins', 
     'codex-admin', 'codex-user', 'codex-system', 'user-shared', 'project', 'project', 'project', 'project', 'project', 'project', 'project', 'codex-plugin:tools@m',
   ]);
 });
+

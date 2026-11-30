@@ -13,6 +13,8 @@ function existingRealPath(p) {
 
 const pathKey = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
 
+const slashed = (p) => p.split(path.sep).join('/');
+
 function samePath(a, b) {
   return pathKey(a) === pathKey(b);
 }
@@ -26,4 +28,4 @@ function foldersUpToRepositoryRoot(start) {
   }
 }
 
-module.exports = { existingRealPath, foldersUpToRepositoryRoot, pathKey, samePath };
+module.exports = { existingRealPath, foldersUpToRepositoryRoot, pathKey, samePath, slashed };

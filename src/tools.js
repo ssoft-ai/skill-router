@@ -7,26 +7,8 @@ const { search } = require('./search');
 
 function createTools({ roots, home }) {
   const cache = new Map();
-  const shortFolders = new WeakMap();
-  let latest = null;
-  const currentIndex = () => {
-    latest = buildIndex(roots(), { cache });
-    return latest;
-  };
+  const currentIndex = () => buildIndex(roots(), { cache });
   const realHome = home ? existingRealPath(home) ?? path.resolve(home) : null;
-  const homePrefix = realHome ? `${realHome}${path.sep}` : null;
-  const homePrefixes = home ? [...new Set([realHome, path.resolve(home)])].map((folder) => `${folder}${path.sep}`) : [];
-
-  function shortFoldersOf(index) {
-    if (!shortFolders.has(index)) shortFolders.set(index, fewestTrailingNames(index.skills.map((s) => s.folder)));
-    return shortFolders.get(index);
-  }
-
-  const shortFolderIn = (index, folder) => shortFoldersOf(index).get(pathKey(folder)) ?? shownPath(folder);
-
-  function shortFolder(folder) {
-    return shortFolderIn(latest ?? currentIndex(), folder);
-  }
 
   function skillByTrailingNames(index, requested) {
     const names = requested.split(/[\\/]+/).filter(Boolean);
@@ -34,69 +16,55 @@ function createTools({ roots, home }) {
     const endsWithNames = (target) => pathKey(target).endsWith(pathKey(path.sep + names.join(path.sep)));
     const found = index.skills.filter((s) => endsWithNames(s.folder) || endsWithNames(s.path));
     if (found.length > 1) {
-      const folders = found.map((s) => shortFolderIn(index, s.folder)).join(', ');
+      const folders = found.map((s) => index.shownFolderOf(s.path)).join(', ');
       throw new Error(`several installed skills are at this path: ${requested}; pass one of ${folders}`);
     }
     return found[0];
   }
 
-  function shownPath(target) {
-    const prefix = homePrefixes.find((folder) => samePath(target.slice(0, folder.length), folder));
-    return prefix ? `~${path.sep}${target.slice(prefix.length)}` : target;
-  }
+  const givenPath = (requested) => (realHome && /^~[\\/]/.test(requested) ? path.join(realHome, requested.slice(2)) : requested);
 
-  function givenPath(shown) {
-    return homePrefix && /^~[\\/]/.test(shown) ? path.join(homePrefix, shown.slice(2)) : shown;
+  function taggedPaths(index, requested) {
+    const tagged = index.tagBases().filter(({ tag }) => requested === tag || (requested.startsWith(tag) && /[\\/]/.test(requested[tag.length])));
+    if (tagged.length === 0) return /^<[^\\/]*>/.test(requested) ? [] : null;
+    return tagged.map((root) => path.resolve(root.base, requested.slice(root.tag.length + 1)));
   }
 
   function searchSkills({ query, limit }) {
-    return search(currentIndex().skills, query, { limit });
+    const index = currentIndex();
+    return search(index.skills, query, { limit })
+      .map(({ name, skills }) => ({ name, skills: skills.map((skill) => ({ ...skill, shown: index.shownFolderOf(skill.path) })) }));
   }
 
   function loadSkill({ path: requested }) {
-    const relative = typeof requested === 'string' && requested !== '' && !path.isAbsolute(requested) && !/^~[\\/]/.test(requested);
-    const spellings = indexedSpellings(typeof requested === 'string' ? givenPath(requested) : requested);
-    const index = spellings.length > 0 || relative ? currentIndex() : { skills: [] };
+    if (typeof requested !== 'string' || requested === '') throw new Error(`no installed skill at this path: ${requested}`);
+    const index = currentIndex();
+    const tagged = taggedPaths(index, requested);
+    const given = givenPath(requested);
+    const relative = !tagged && !path.isAbsolute(given);
+    const spellings = (tagged ?? [given]).flatMap(indexedSpellings);
     const skill = (relative && skillByTrailingNames(index, requested)) || index.skills
       .find((s) => spellings.some((spelling) => samePath(s.path, spelling) || samePath(s.folder, spelling)));
     const content = skill && readSkillText(skill.path);
     if (typeof content !== 'string') throw new Error(`no installed skill at this path: ${requested}`);
     return {
       folder: skill.folder,
-      instructions: parseSkillFile(content).body.replace(/^﻿/, '').replace(/^\s*\n/, ''),
+      shown: index.shownFolderOf(skill.path),
+      instructions: parseSkillFile(content).body.replace(/^\uFEFF/, '').replace(/^\s*\n/, ''),
       inside: byName(index.nearestInside(skill.path)),
     };
   }
 
   const skillTree = () => currentIndex().tree();
 
-  return { searchSkills, loadSkill, skillTree, shownPath, shortFolder };
-}
-
-function fewestTrailingNames(folders) {
-  const namesOf = folders.map((folder) => folder.split(path.sep).filter(Boolean));
-  const ending = (names, count) => pathKey(names.slice(-count).join(path.sep));
-  const holders = new Map();
-  for (const names of namesOf) {
-    for (let count = 1; count <= names.length; count++) holders.set(ending(names, count), (holders.get(ending(names, count)) ?? 0) + 1);
-  }
-  const short = new Map();
-  namesOf.forEach((names, i) => {
-    for (let count = 1; count <= names.length; count++) {
-      if (holders.get(ending(names, count)) === 1) {
-        short.set(pathKey(folders[i]), names.slice(-count).join(path.sep));
-        return;
-      }
-    }
-  });
-  return short;
+  return { searchSkills, loadSkill, skillTree };
 }
 
 function byName(found) {
   const groups = new Map();
-  for (const { name, path: file, description } of found) {
+  for (const { name, path: file, description, shown } of found) {
     if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push({ path: file, description });
+    groups.get(name).push({ path: file, description, shown });
   }
   return [...groups].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, named]) => ({ name, skills: named }));
 }
@@ -108,4 +76,4 @@ function indexedSpellings(requested) {
   return [existingRealPath(absolute), folder && path.join(folder, path.basename(absolute))].filter(Boolean);
 }
 
-module.exports = { createTools, fewestTrailingNames };
+module.exports = { createTools };

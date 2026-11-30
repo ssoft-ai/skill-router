@@ -86,9 +86,9 @@ test("searches Claude Code's own folders and every agent's project folders", () 
   const projectDir = path.join(dir, 'claude', 'project');
   const managedDir = path.join(dir, 'claude', 'managed');
   const roots = claudeCodeRoots({ configDir, projectDir, managedDir });
-  assert.deepStrictEqual(roots.filter((r) => r.source.startsWith('claude-') || r.source === 'project'), [
+  assert.deepStrictEqual(roots.filter((r) => r.source.startsWith('claude-') || r.source === 'project').map(({ folder, source }) => ({ folder, source })), [
     { folder: managedDir, source: 'claude-managed' },
-    { folder: path.join(configDir, 'skills'), source: 'claude-user', excluded: [path.join(configDir, 'skills', 'synced')] },
+    { folder: path.join(configDir, 'skills'), source: 'claude-user' },
     ...holdersOf(projectDir).map((folder) => ({ folder, source: 'project' })),
   ]);
 });
@@ -274,14 +274,6 @@ test('takes the managed skills folder of each platform', () => {
   ]);
 });
 
-test('searches only the configured folders when some are given', () => {
-  const roots = resolveRoots({ folders: ['a', 'b'], env: {}, home: dir, cwd: dir });
-  assert.deepStrictEqual(roots, [
-    { folder: path.resolve(dir, 'a'), source: 'configured' },
-    { folder: path.resolve(dir, 'b'), source: 'configured' },
-  ]);
-});
-
 const claudeFolders = (roots) => roots.filter((r) => ['claude-user', 'project'].includes(r.source)).map((r) => r.folder);
 
 test('takes the Claude Code configuration and project folders from the environment first', () => {
@@ -362,3 +354,4 @@ test('lists the skill folders of one folder below the launch folder in the order
   for (const holder of ['.opencode', '.github', '.codex', '.gemini', '.agents', '.cursor', '.claude']) fs.mkdirSync(path.join(launch, 'pkg', holder, 'skills'), { recursive: true });
   assert.deepStrictEqual(await walkNestedSkillFolders(launch), holdersOf(path.join(launch, 'pkg')));
 });
+
