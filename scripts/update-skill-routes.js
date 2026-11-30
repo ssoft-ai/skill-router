@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { STAMP_FILE } = require('../src/claude-code-sources');
+const { STAMP_FILE } = require('../src/project-sources');
 
 const [dataDir] = process.argv.slice(2);
 if (!dataDir) {

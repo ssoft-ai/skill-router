@@ -179,3 +179,110 @@ test('a Claude Code router returns a project skill beside the user skill of its 
   const text = await search(router, 'okapi reviews project');
   assert.deepStrictEqual([text.includes('reviews are written'), text.includes('held in the project'), text.indexOf('reviews are written') < text.indexOf('held in the project')], [true, true, true]);
 });
+
+test('a Claude Code router returns a skill of the repository\'s .agents/skills', async () => {
+  const repo = path.join(dir, 'agents-folder', 'repo');
+  writeSkill(path.join(repo, '.agents', 'skills'), 'tapir-plans', 'Apply when tapir plans are drawn');
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  const router = createRouter({ agent: 'claude-code', folders: [], env: { CLAUDE_PROJECT_DIR: repo }, home: path.join(dir, 'agents-folder', 'home'), cwd: repo });
+  assert.strictEqual((await search(router, 'tapir plans drawn')).split('\n')[0], 'tapir-plans');
+});
+
+test('a Claude Code router returns skills of .codex/skills in the launch folder, .agents/skills below it and ~/.agents/skills', async () => {
+  const base = path.join(dir, 'claude-every-agent');
+  const launch = path.join(base, 'launch');
+  const home = path.join(base, 'home');
+  writeSkill(path.join(launch, '.codex', 'skills'), 'otter-codex', 'Apply when otter canoes are built');
+  writeSkill(path.join(launch, 'pkg', '.agents', 'skills'), 'otter-below', 'Apply when otter kayaks are built');
+  writeSkill(path.join(home, '.agents', 'skills'), 'otter-shared', 'Apply when otter rafts are built');
+  const router = createRouter({ agent: 'claude-code', folders: [], env: { CLAUDE_PROJECT_DIR: launch }, home, cwd: launch });
+  const found = [];
+  for (const word of ['canoes', 'kayaks', 'rafts']) found.push((await search(router, `otter ${word} built`)).split('\n')[0]);
+  assert.deepStrictEqual(found, ['otter-codex', 'otter-below', 'otter-shared']);
+});
+
+test('a Codex router returns skills of .claude/skills in the session folder and below it', async () => {
+  const { home, pluginRoot, session } = codexSetup('codex-every-agent');
+  writeSkill(path.join(session, '.claude', 'skills'), 'heron-claude', 'Apply when heron canoes are built');
+  writeSkill(path.join(session, 'pkg', '.claude', 'skills'), 'heron-below', 'Apply when heron kayaks are built');
+  const router = createRouter({ agent: 'codex', folders: [], env: {}, home, cwd: pluginRoot, pluginRoot });
+  const meta = { 'codex/sandbox-state-meta': { sandboxCwd: pathToFileURL(session).href } };
+  const found = [];
+  for (const word of ['canoes', 'kayaks']) found.push((await searchIn(router, `heron ${word} built`, meta)).split('\n')[0]);
+  assert.deepStrictEqual(found, ['heron-claude', 'heron-below']);
+});
+
+test('a Claude Code router launched in the home folder returns no skill of the Codex user folder', async () => {
+  const home = path.join(dir, 'claude-at-home', 'home');
+  writeSkill(path.join(home, '.codex', 'skills'), 'zebra-codexuser', 'Apply when zebra codex users file');
+  writeSkill(path.join(home, '.agents', 'skills'), 'zebra-shared', 'Apply when zebra shared users file');
+  const router = createRouter({ agent: 'claude-code', folders: [], env: { CLAUDE_PROJECT_DIR: home }, home, cwd: home });
+  const text = await search(router, 'zebra users file');
+  assert.deepStrictEqual([text.includes('zebra-codexuser'), text.includes('zebra-shared')], [false, true]);
+});
+
+test('a Codex router whose session folder is the home folder returns no skill of the Claude Code user folder', async () => {
+  const { home, pluginRoot } = codexSetup('codex-at-home');
+  writeSkill(path.join(home, '.claude', 'skills'), 'yak-claudeuser', 'Apply when yak claude users file');
+  const router = createRouter({ agent: 'codex', folders: [], env: {}, home, cwd: pluginRoot, pluginRoot });
+  const meta = { 'codex/sandbox-state-meta': { sandboxCwd: pathToFileURL(home).href } };
+  assert.strictEqual((await searchIn(router, 'yak claude users file', meta)).includes('yak-claudeuser'), false);
+});
+
+test('a Codex router walks below each session folder it is given', async () => {
+  const { home, pluginRoot, session } = codexSetup('codex-two-sessions');
+  const second = path.join(dir, 'codex-two-sessions', 'other');
+  writeSkill(path.join(second, 'pkg', '.claude', 'skills'), 'lemur-drills', 'Apply when lemur drills run');
+  const router = createRouter({ agent: 'codex', folders: [], env: {}, home, cwd: pluginRoot, pluginRoot });
+  const metaOf = (folder) => ({ 'codex/sandbox-state-meta': { sandboxCwd: pathToFileURL(folder).href } });
+  await searchIn(router, 'lemur drills run', metaOf(session));
+  assert.strictEqual((await searchIn(router, 'lemur drills run', metaOf(second))).split('\n')[0], 'lemur-drills');
+});
+
+test('a Claude Code router launched in the Codex home returns no skill of a Codex plugin', async () => {
+  const home = path.join(dir, 'claude-in-codex-home', 'home');
+  const codexHome = path.join(home, '.codex');
+  writeSkill(path.join(codexHome, 'plugins', 'cache', 'm', 'p', '1.0.0', '.agents', 'skills'), 'gnu-plugin', 'Apply when gnu plugin herds graze');
+  const router = createRouter({ agent: 'claude-code', folders: [], env: { CLAUDE_PROJECT_DIR: codexHome }, home, cwd: codexHome });
+  assert.strictEqual((await search(router, 'gnu plugin herds graze')).includes('gnu-plugin'), false);
+});
+
+test('a Codex router whose session folder is the Claude Code configuration folder returns no skill of a Claude Code plugin', async () => {
+  const { home, pluginRoot } = codexSetup('codex-in-claude-home');
+  const config = path.join(home, '.claude');
+  writeSkill(path.join(config, 'plugins', 'cache', 'm', 'p', '1.0.0', 'tools', '.claude', 'skills'), 'ibex-plugin', 'Apply when ibex plugin flocks climb');
+  const router = createRouter({ agent: 'codex', folders: [], env: {}, home, cwd: pluginRoot, pluginRoot });
+  const meta = { 'codex/sandbox-state-meta': { sandboxCwd: pathToFileURL(config).href } };
+  assert.strictEqual((await searchIn(router, 'ibex plugin flocks climb', meta)).includes('ibex-plugin'), false);
+});
+
+test('a Claude Code router returns skills of the Copilot, Cursor, Gemini CLI and OpenCode project folders', async () => {
+  const launch = path.join(dir, 'other-tools', 'launch');
+  const holders = { '.github': 'copilot', '.cursor': 'cursor', '.gemini': 'gemini', '.opencode': 'opencode' };
+  for (const [holder, tool] of Object.entries(holders)) writeSkill(path.join(launch, holder, 'skills'), `puma-${tool}`, `Apply when puma ${tool} jobs ship`);
+  const router = createRouter({ agent: 'claude-code', folders: [], env: { CLAUDE_PROJECT_DIR: launch }, home: path.join(dir, 'other-tools', 'home'), cwd: launch });
+  const found = [];
+  for (const tool of Object.values(holders)) found.push((await search(router, `puma ${tool} jobs ship`)).split('\n')[0]);
+  assert.deepStrictEqual(found, Object.values(holders).map((tool) => `puma-${tool}`));
+});
+
+test('a Claude Code router launched in the home folder returns no skill of the Cursor or Gemini CLI user folders', async () => {
+  const home = path.join(dir, 'other-tools-home', 'home');
+  const own = { copilot: ['.copilot'], cursor: ['.cursor'], gemini: ['.gemini'], opencode: ['.config', 'opencode'] };
+  for (const [tool, parts] of Object.entries(own)) writeSkill(path.join(home, ...parts, 'skills'), `lynx-${tool}`, `Apply when lynx ${tool} jobs ship`);
+  const router = createRouter({ agent: 'claude-code', folders: [], env: { CLAUDE_PROJECT_DIR: home }, home, cwd: home });
+  const text = await search(router, 'lynx copilot cursor gemini opencode jobs ship');
+  assert.deepStrictEqual(Object.keys(own).filter((tool) => text.includes(`lynx-${tool}`)), []);
+});
+
+test('a Claude Code router launched inside the Copilot or OpenCode user folder returns no skill held there', async () => {
+  const home = path.join(dir, 'inside-tool-home', 'home');
+  const found = [];
+  for (const [tool, parts] of [['copilot', ['.copilot']], ['opencode', ['.config', 'opencode']]]) {
+    const own = path.join(home, ...parts);
+    writeSkill(path.join(own, 'installed', 'p', '.github', 'skills'), `mink-${tool}`, `Apply when mink ${tool} jobs ship`);
+    const router = createRouter({ agent: 'claude-code', folders: [], env: { CLAUDE_PROJECT_DIR: own }, home, cwd: own });
+    if ((await search(router, `mink ${tool} jobs ship`)).includes(`mink-${tool}`)) found.push(tool);
+  }
+  assert.deepStrictEqual(found, []);
+});

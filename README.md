@@ -84,44 +84,42 @@ plugin by default, and the reminder on each request.
 
 ## Where it looks
 
-The router reads the skill folders of the agent it is installed in, and no other agent's:
+Under any agent the router reads the project skill folders and `~/.agents/skills`:
 
-| Installed in | Folders |
+| Project skill folder | Tool |
 |---|---|
-| Claude Code | `.claude/skills` in the managed settings folder (`C:\Program Files\ClaudeCode`, `/Library/Application Support/ClaudeCode`, `/etc/claude-code`) |
-| | `~/.claude/skills` (`$CLAUDE_CONFIG_DIR/skills`), the claude.ai skills of the account included |
-| | `.claude/skills` in the launch folder, in every folder above it up to the repository root, and in every folder below it but `node_modules`, folders whose names start with a dot, and links to folders |
-| | `.claude/skills` in each folder added to the session, such as with `--add-dir` |
-| | the skills of every plugin Claude Code loads |
-| Codex | `.codex/skills` in the session folder and every folder above it up to the repository root |
-| | `~/.codex/skills` (`$CODEX_HOME/skills`), `~/.agents/skills`, and the `.system` folder of `~/.codex/skills` |
-| | the admin folder: `%ProgramData%\OpenAI\Codex\skills` or `/etc/codex/skills` |
-| | the skills of every enabled Codex plugin |
-| | `.agents/skills` in the repository root and every folder down to the session folder |
+| `.claude/skills` | Claude Code |
+| `.codex/skills` | Codex |
+| `.agents/skills` | shared |
+| `.cursor/skills` | Cursor |
+| `.gemini/skills` | Gemini CLI |
+| `.github/skills` | GitHub Copilot |
+| `.opencode/skills` | OpenCode |
 
-Each call reads the folders again, so a new skill is found at once. Under Claude Code the
-`.claude/skills` folders below the launch folder are the exception: they are found once per
-session, from its start, and again after `/skill-router:update-skill-routes`. Skills sharing a
-name are returned together under it, in the order of the table and, within a row, of the
-folders the row names; a skill reached through a link stands at the first folder linking to it,
-and a copy whose description an earlier copy shares is listed under that one. Claude Code
-itself lists one of them, and a skill of an added folder beside it. A folder listed in
-`permissions.additionalDirectories` is read for no skill, as Claude Code reads none there.
+They are read in the launch folder, in every folder above it up to the repository root, and in
+every folder below it but `node_modules` and folders whose names start with a dot.
+
+An agent's own folders are read under that agent alone:
+
+| Agent | Own folders |
+|---|---|
+| Claude Code | the managed settings folder, `~/.claude/skills` with the account's claude.ai skills, the folders added to the session, its plugins |
+| Codex | the admin folder, `~/.codex/skills` with its `.system` folder, its plugins |
+
+Skills sharing a name are all returned, the higher-priority one first.
 
 ## Limits
 
 - A skill sharing no word with the query is reached only through the agent's own listing, the
   tree, or a load of the skill holding it.
-- Under Claude Code a `.claude/skills` folder made below the launch folder during a session is
-  found after `/skill-router:update-skill-routes`, which every running session of the plugin
-  heeds. The walk below stops after 200000 entries; the first search or load of a session, and
-  the first after the command, waits for it, which takes longer in a large folder such as a home
-  folder.
-- Under Claude Code the tree in the instructions holds no skill of a `.claude/skills` folder below
+- Folders below the launch folder are read once per session, and under Claude Code again after
+  `/skill-router:update-skill-routes`; the walk stops after 200000 entries and the first search
+  waits for it.
+- Under Claude Code the tree in the instructions holds no skill of a project skill folder below
   the launch folder: the walk that finds them ends after the instructions are sent.
-- Under Codex the tree in the instructions holds the user's, the system's and the plugins' skills
-  alone: Codex names the session's folder only in a tool call, after the instructions are sent.
-  When Codex sends no `sandboxCwd`, a search returns no project skill and says so.
+- Under Codex the tree in the instructions holds no project skill: Codex names the session's
+  folder only in a tool call, after the instructions are sent. When Codex sends no `sandboxCwd`,
+  a search returns no project skill and says so.
 - Under Codex the router takes the Codex home from `CODEX_HOME`, or `~/.codex`, and switches
   itself off, naming both folders on standard error, when its plugin is installed under another.
 - `load_skill` returns a skill's text: it substitutes no `$ARGUMENTS` or `${CLAUDE_SKILL_DIR}`, for

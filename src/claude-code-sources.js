@@ -1,92 +1,22 @@
 'use strict';
-const fs = require('node:fs');
 const path = require('node:path');
 const { additionalDirectoriesOf, managedSkillsFolder, readJson, settingsFilesByPrecedence } = require('./claude-settings');
-const { existingRealPath, foldersUpToRepositoryRoot, pathKey, samePath } = require('./paths');
+const { existingRealPath, pathKey, samePath } = require('./paths');
+const { outsideInstances, projectRoots, sharedUserRoots, skillFoldersIn } = require('./project-sources');
 
-const DEFAULT_MAX_ENTRIES = 200000;
-const STAMP_FILE = 'skill-routes.stamp';
-const WALK_CONCURRENCY = 16;
-
-function claudeCodeRoots({ configDir, claudeStateFile, projectDir, sessionRoots = [], nestedFolders = [], managedDir = managedSkillsFolder(), home }) {
+function claudeCodeRoots({ configDir, claudeStateFile, projectDir, sessionRoots = [], nestedFolders = [], instanceHomes = [], managedDir = managedSkillsFolder(), home }) {
   const syncedFolder = path.join(configDir, 'skills', 'synced');
   const granted = additionalDirectoriesOf(configDir, projectDir, home);
   return [
     { folder: managedDir, source: 'claude-managed' },
     { folder: path.join(configDir, 'skills'), source: 'claude-user', excluded: [syncedFolder] },
     ...syncedAccountRoots(syncedFolder, claudeStateFile),
-    ...foldersUpToRepositoryRoot(projectDir).map((dir) => ({ folder: path.join(dir, '.claude', 'skills'), source: 'claude-project' })),
-    ...nestedFolders.map((folder) => ({ folder, source: 'claude-nested' })),
-    ...addedFolders(sessionRoots, projectDir, granted).map((dir) => ({ folder: path.join(dir, '.claude', 'skills'), source: 'claude-added' })),
+    ...sharedUserRoots(home),
+    ...projectRoots({ projectDir, nestedFolders, instanceHomes }),
+    ...outsideInstances(addedFolders(sessionRoots, projectDir, granted).flatMap(skillFoldersIn), instanceHomes)
+      .map((folder) => ({ folder, source: 'claude-added' })),
     ...pluginRoots(configDir, projectDir),
   ];
-}
-
-async function walkNestedSkillFolders(projectDir, { maxEntries = DEFAULT_MAX_ENTRIES, onLimit = () => {} } = {}) {
-  const start = path.resolve(projectDir);
-  const claudeFolders = [];
-  let entriesLeft = maxEntries;
-  let stopped = false;
-  let level = [start];
-  while (level.length > 0 && !stopped) {
-    const next = [];
-    for (let i = 0; i < level.length && !stopped; i += WALK_CONCURRENCY) {
-      if (entriesLeft <= 0) {
-        stopped = true;
-        break;
-      }
-      const batch = level.slice(i, i + WALK_CONCURRENCY);
-      const listings = await Promise.all(batch.map((folder) => fs.promises.readdir(folder, { withFileTypes: true }).catch(() => [])));
-      listings.forEach((entries, k) => {
-        for (const entry of entries) {
-          if (entriesLeft <= 0) {
-            stopped = true;
-            return;
-          }
-          entriesLeft--;
-          if (entry.name === '.claude' && batch[k] !== start && (entry.isDirectory() || entry.isSymbolicLink())) claudeFolders.push(path.join(batch[k], entry.name));
-          if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules') next.push(path.join(batch[k], entry.name));
-        }
-      });
-    }
-    level = next;
-  }
-  if (stopped) onLimit(maxEntries);
-  const skills = claudeFolders.map((folder) => path.join(folder, 'skills'));
-  const present = await Promise.all(skills.map(isFolder));
-  return skills.filter((_, n) => present[n]);
-}
-
-const isFolder = (folder) => fs.promises.stat(folder).then((stat) => stat.isDirectory(), () => false);
-
-function createNestedWalk({ projectDir, dataDir, walk = walkNestedSkillFolders, maxEntries, log = () => {} }) {
-  const stampFile = dataDir ? path.join(dataDir, STAMP_FILE) : null;
-  const onLimit = (entries) => log(`skill-router: the walk below ${projectDir} stopped after ${entries} entries\n`);
-  let walkedStamp;
-  let folders;
-  const start = () => {
-    walkedStamp = stampOf(stampFile);
-    folders = walk(projectDir, { maxEntries, onLimit }).catch((error) => {
-      log(`skill-router: the walk below ${projectDir} failed: ${error.message}\n`);
-      return [];
-    });
-  };
-  start();
-  return {
-    folders() {
-      if (stampOf(stampFile) !== walkedStamp) start();
-      return folders;
-    },
-  };
-}
-
-function stampOf(file) {
-  if (!file) return null;
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
-  }
 }
 
 function addedFolders(sessionRoots, projectDir, granted) {
@@ -173,4 +103,4 @@ function isProject(installedFor, projectDir) {
   return samePath(canonical(installedFor), canonical(projectDir));
 }
 
-module.exports = { STAMP_FILE, claudeCodeRoots, createNestedWalk, loadedPlugins, walkNestedSkillFolders };
+module.exports = { claudeCodeRoots, loadedPlugins };

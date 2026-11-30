@@ -14,29 +14,27 @@ before(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-router-codex-'
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const foldersOf = (roots, source) => roots.filter((r) => r.source === source).map((r) => r.folder);
+const holdersOf = (d) => ['.claude', '.codex', '.agents', '.cursor', '.gemini', '.github', '.opencode'].map((h) => path.join(d, h, 'skills'));
 
-test('reads .codex/skills up and .agents/skills down between the project root and the session folder', () => {
+test('reads every agent\'s project skill folders from the session folder up to the repository root', () => {
   const repo = path.join(dir, 'walk', 'repo');
   const session = path.join(repo, 'a', 'b');
   fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
   fs.mkdirSync(session, { recursive: true });
   const roots = codexRoots({ codexHome: path.join(dir, 'walk', 'home', '.codex'), home: path.join(dir, 'walk', 'home'), sessionFolder: session });
   const chain = [session, path.join(repo, 'a'), repo];
-  assert.deepStrictEqual([foldersOf(roots, 'codex-project'), foldersOf(roots, 'codex-repo')], [
-    chain.map((d) => path.join(d, '.codex', 'skills')),
-    [...chain].reverse().map((d) => path.join(d, '.agents', 'skills')),
-  ]);
+  assert.deepStrictEqual(foldersOf(roots, 'project'), chain.flatMap(holdersOf));
 });
 
-test('reads the user skills, ~/.agents/skills, the skills Codex ships and the admin folder', () => {
+test('reads the admin folder, the user skills, the skills Codex ships and ~/.agents/skills', () => {
   const home = path.join(dir, 'user', 'home');
   const codexHome = path.join(home, '.codex');
   const roots = codexRoots({ codexHome, home, platform: 'linux', env: {} });
   assert.deepStrictEqual(roots.map((r) => [r.source, r.folder]), [
-    ['codex-user', path.join(codexHome, 'skills')],
-    ['codex-user', path.join(home, '.agents', 'skills')],
-    ['codex-system', path.join(codexHome, 'skills', '.system')],
     ['codex-admin', '/etc/codex/skills'],
+    ['codex-user', path.join(codexHome, 'skills')],
+    ['codex-system', path.join(codexHome, 'skills', '.system')],
+    ['user-shared', path.join(home, '.agents', 'skills')],
   ]);
 });
 
@@ -116,13 +114,13 @@ test('accepts a symlinked CODEX_HOME that resolves to the install home', () => {
 });
 
 
-test('orders the Codex roots project, user, ~/.agents, system, admin, plugins, repository', () => {
+test('orders the Codex roots admin, user, system, ~/.agents, project, plugins', () => {
   const repo = path.join(dir, 'order', 'repo');
   const codexHome = path.join(dir, 'order', 'home', '.codex');
   fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
   installCodexPlugin(codexHome, 'tools@m');
   const roots = codexRoots({ codexHome, home: path.join(dir, 'order', 'home'), sessionFolder: repo, platform: 'linux', env: {} });
   assert.deepStrictEqual(roots.map((r) => r.source), [
-    'codex-project', 'codex-user', 'codex-user', 'codex-system', 'codex-admin', 'codex-plugin:tools@m', 'codex-repo',
+    'codex-admin', 'codex-user', 'codex-system', 'user-shared', 'project', 'project', 'project', 'project', 'project', 'project', 'project', 'codex-plugin:tools@m',
   ]);
 });

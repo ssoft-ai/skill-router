@@ -1,11 +1,25 @@
 'use strict';
 const path = require('node:path');
-const { claudeCodeRoots, createNestedWalk, loadedPlugins, walkNestedSkillFolders } = require('./claude-code-sources');
-const { configDirOf, projectDirOf } = require('./claude-settings');
-const { codexRoots, sessionFolderOf } = require('./codex-sources');
+const { claudeCodeRoots, loadedPlugins } = require('./claude-code-sources');
+const { configDirOf, managedSkillsFolder, projectDirOf } = require('./claude-settings');
+const { adminSkillsFolder, codexRoots, sessionFolderOf } = require('./codex-sources');
+const { createNestedWalks, walkNestedSkillFolders } = require('./project-sources');
+
+const codexHomeIn = (env, home) => env.CODEX_HOME || path.join(home, '.codex');
+
+function instanceHomesOf(env, home) {
+  return [
+    path.dirname(path.dirname(managedSkillsFolder())),
+    configDirOf(env, home),
+    path.dirname(adminSkillsFolder(process.platform, env)),
+    codexHomeIn(env, home),
+    ...[['.copilot'], ['.cursor'], ['.gemini'], ['.config', 'opencode']].map((parts) => path.join(home, ...parts)),
+  ];
+}
 
 function resolveRoots({ agent, folders, env, home, cwd, session = { roots: [], meta: {}, nested: [] } }) {
   if (folders.length > 0) return folders.map((folder) => ({ folder: path.resolve(cwd, folder), source: 'configured' }));
+  const instanceHomes = instanceHomesOf(env, home);
   if (agent === 'claude-code') {
     return claudeCodeRoots({
       configDir: configDirOf(env, home),
@@ -13,18 +27,23 @@ function resolveRoots({ agent, folders, env, home, cwd, session = { roots: [], m
       projectDir: projectDirOf(env, cwd),
       sessionRoots: session.roots,
       nestedFolders: session.nested ?? [],
+      instanceHomes,
       home,
     });
   }
   if (agent === 'codex') {
-    return codexRoots({ codexHome: env.CODEX_HOME || path.join(home, '.codex'), home, sessionFolder: sessionFolderOf(session.meta), env });
+    return codexRoots({ codexHome: codexHomeIn(env, home), home, sessionFolder: sessionFolderOf(session.meta), nestedFolders: session.nested ?? [], instanceHomes, env });
   }
   return [];
 }
 
-function nestedWalkFor({ agent, folders, env, cwd, log }) {
-  if (agent !== 'claude-code' || folders.length > 0) return null;
-  return createNestedWalk({ projectDir: projectDirOf(env, cwd), dataDir: env.SKILL_ROUTER_DATA_DIR, log });
+function nestedWalksFor({ agent, folders, env, log }) {
+  if (!agent || folders.length > 0) return null;
+  return createNestedWalks({ dataDir: env.SKILL_ROUTER_DATA_DIR, log });
 }
 
-module.exports = { claudeCodeRoots, codexRoots, loadedPlugins, nestedWalkFor, resolveRoots, walkNestedSkillFolders };
+function launchFolderOf({ agent, env, cwd, meta }) {
+  return agent === 'codex' ? sessionFolderOf(meta) : projectDirOf(env, cwd);
+}
+
+module.exports = { claudeCodeRoots, codexRoots, launchFolderOf, loadedPlugins, nestedWalksFor, resolveRoots, walkNestedSkillFolders };

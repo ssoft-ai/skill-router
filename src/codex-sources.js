@@ -4,7 +4,8 @@ const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { enabledCodexPlugins } = require('./codex-config');
 const { readJson } = require('./claude-settings');
-const { existingRealPath, foldersUpToRepositoryRoot, samePath } = require('./paths');
+const { existingRealPath, samePath } = require('./paths');
+const { projectRoots, sharedUserRoots } = require('./project-sources');
 
 const SESSION_CAPABILITIES = ['codex/sandbox-state-meta', 'codex/sandbox-state'];
 const PLUGIN_MANIFEST_FOLDERS = ['.codex-plugin', '.claude-plugin', '.cursor-plugin'];
@@ -12,16 +13,14 @@ const AGENT_PLUGIN_SCHEMA = 'https://agent-plugins.org/';
 const LOCAL_VERSION = 'local';
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
-function codexRoots({ codexHome, home, sessionFolder, platform = process.platform, env = process.env }) {
-  const chain = sessionFolder ? foldersUpToRepositoryRoot(sessionFolder) : [];
+function codexRoots({ codexHome, home, sessionFolder, nestedFolders = [], instanceHomes = [], platform = process.platform, env = process.env }) {
   return [
-    ...chain.map((dir) => ({ folder: path.join(dir, '.codex', 'skills'), source: 'codex-project' })),
-    { folder: path.join(codexHome, 'skills'), source: 'codex-user' },
-    { folder: path.join(home, '.agents', 'skills'), source: 'codex-user' },
-    { folder: path.join(codexHome, 'skills', '.system'), source: 'codex-system' },
     { folder: adminSkillsFolder(platform, env), source: 'codex-admin' },
+    { folder: path.join(codexHome, 'skills'), source: 'codex-user' },
+    { folder: path.join(codexHome, 'skills', '.system'), source: 'codex-system' },
+    ...sharedUserRoots(home),
+    ...projectRoots({ projectDir: sessionFolder, nestedFolders, instanceHomes }),
     ...codexPluginRoots(codexHome),
-    ...[...chain].reverse().map((dir) => ({ folder: path.join(dir, '.agents', 'skills'), source: 'codex-repo' })),
   ];
 }
 
@@ -112,4 +111,4 @@ function installHomeOf(pluginRoot) {
   return path.basename(up(3)) === 'cache' && path.basename(up(4)) === 'plugins' ? up(5) : pluginRoot;
 }
 
-module.exports = { SESSION_CAPABILITIES, codexHomeOf, codexRoots, sessionFolderOf };
+module.exports = { SESSION_CAPABILITIES, adminSkillsFolder, codexHomeOf, codexRoots, sessionFolderOf };
