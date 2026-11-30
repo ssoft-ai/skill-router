@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - [index] Read the skill folders of the agent the router is installed in, and no other agent's
 - [index] Returned every skill sharing a name, the higher-priority one first, rather than only one
+- [mcp] Showed a folder under home from `~` when the home path holds a link or an 8.3 name
 
 ## [0.3.0] - 2026-11-14
 

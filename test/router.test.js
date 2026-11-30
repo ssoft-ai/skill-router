@@ -227,7 +227,7 @@ test('finds a nested skill by its short folder and loads its instructions by tha
   const loaded = call('load_skill', { path: folder.trim() });
   assert.deepStrictEqual([name, folder, description, loaded.content[0].text],
     ['commit-rules', '  commit-rules', '  Apply when writing commit messages',
-      `Skill folder: ${path.join(fs.realpathSync.native(dir), 'skills', 'nested', 'commit-rules')}\n\nUse the imperative.\n`]);
+      `Skill folder: ~${path.sep}${path.join('skills', 'nested', 'commit-rules')}\n\nUse the imperative.\n`]);
 });
 
 test('lists under one name the folders of its skills, each description once after the folders sharing it', () => {
@@ -327,4 +327,21 @@ test('the Claude Code plugin starts the server for Claude Code', () => {
 test('marks both tools as only reading', () => {
   const { tools } = router.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).result;
   assert.deepStrictEqual(tools.map((t) => t.annotations), [{ readOnlyHint: true }, { readOnlyHint: true }]);
+});
+
+test('shows the folders under a home reached through a link starting with ~, and loads them back', () => {
+  const base = path.join(fs.realpathSync.native(dir), 'linked-home');
+  const real = path.join(base, 'h');
+  const link = path.join(base, 'hl');
+  writeSkill(path.join(real, 'skills'), 'walrus-notes', 'Apply when walrus notes are kept');
+  writeSkill(path.join(real, 'skills', 'walrus-notes'), 'walrus-tusks', 'Apply when walrus tusks are counted');
+  fs.symlinkSync(real, link, 'junction');
+  const linked = createRouter({ folders: [path.join(link, 'skills')], env: {}, home: link, cwd: base });
+  const send = (method, params) => linked.handle({ jsonrpc: '2.0', id: 1, method, params }).result;
+  const shown = `~${path.sep}${path.join('skills', 'walrus-notes')}`;
+  const loaded = send('tools/call', { name: 'load_skill', arguments: { path: 'walrus-notes' } }).content[0].text.split('\n')[0];
+  const reloaded = send('tools/call', { name: 'load_skill', arguments: { path: shown } }).content[0].text.split('\n')[0];
+  const instructions = send('initialize', {}).instructions;
+  assert.deepStrictEqual([loaded, reloaded, instructions.includes(`for example ${path.join(shown, 'walrus-tusks')}.`)],
+    [`Skill folder: ${shown}`, `Skill folder: ${shown}`, true]);
 });

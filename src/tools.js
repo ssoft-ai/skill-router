@@ -13,7 +13,9 @@ function createTools({ roots, home }) {
     latest = buildIndex(roots(), { cache });
     return latest;
   };
-  const homePrefix = home ? `${path.resolve(home)}${path.sep}` : null;
+  const realHome = home ? existingRealPath(home) ?? path.resolve(home) : null;
+  const homePrefix = realHome ? `${realHome}${path.sep}` : null;
+  const homePrefixes = home ? [...new Set([realHome, path.resolve(home)])].map((folder) => `${folder}${path.sep}`) : [];
 
   function shortFoldersOf(index) {
     if (!shortFolders.has(index)) shortFolders.set(index, fewestTrailingNames(index.skills.map((s) => s.folder)));
@@ -39,8 +41,8 @@ function createTools({ roots, home }) {
   }
 
   function shownPath(target) {
-    return homePrefix && samePath(target.slice(0, homePrefix.length), homePrefix)
-      ? `~${path.sep}${target.slice(homePrefix.length)}` : target;
+    const prefix = homePrefixes.find((folder) => samePath(target.slice(0, folder.length), folder));
+    return prefix ? `~${path.sep}${target.slice(prefix.length)}` : target;
   }
 
   function givenPath(shown) {
