@@ -63,10 +63,10 @@ sequenceDiagram
 ```
 
 - `search_skills` takes the task in a few English words and returns the matching skills, best
-  first, each with its folder and description.
-- `load_skill` takes a folder from a search, a load or the tree, and returns the skill's
-  instructions, its full folder, and the skills stored inside it; it loads nothing but an
-  installed skill.
+  first, each with its path and description.
+- `load_skill` takes a path from a search, a load or the tree, a full path, or an end of a path
+  one skill alone has, and returns the skill's instructions, its folder on disk, and the skills
+  stored inside it; it loads nothing but an installed skill.
 - The server's instructions end with the tree of skills stored inside other skills' folders, so
   the agent can load a nested skill a search did not find.
 
@@ -81,6 +81,23 @@ plugin by default, and the reminder on each request.
 | ranks by the words of the query in its name, description and instructions | in that order of weight; a word few skills write weighs more |
 | is found by an abbreviation or its full form alike | `PR` and `pull request`, `k8s` and `Kubernetes` |
 | written in another language | is found only by the English words it contains; the agent writes English queries |
+
+## Skill paths
+
+The router names a skill by a tag for its folder's root and the path from there, with `/` on
+every system: `<user>/commit-rules`, `<project>/../.agents/skills/review`.
+
+| Tag | Root |
+|---|---|
+| `<managed>` | the managed settings folder or the admin folder |
+| `<user>` | the agent's own user skill folder |
+| `<user-shared>` | `~/.agents/skills` |
+| `<account>` | the claude.ai skills of the account |
+| `<builtin>` | the skills the agent ships with |
+| `<project>` | the launch folder (Claude Code) or the session folder (Codex), so the path names the skill folder from there |
+| `<added NAME>` | a folder added to the session, by its name, or by its path where names repeat |
+| `<plugin ID>` | a plugin's install folder, by the plugin's id, or by the folder's path where its installs lie in different folders |
+| `<folder NAME>` | a folder given as an argument to `server.js`, by its name, or by its path where names repeat |
 
 ## Where it looks
 

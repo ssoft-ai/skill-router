@@ -56,7 +56,7 @@ function validSearchArguments({ query, limit }) {
 
 function instructionsWithTree(tools, limit) {
   try {
-    return instructionsText(INSTRUCTIONS, tools.skillTree(), tools.shownPath, limit);
+    return instructionsText(INSTRUCTIONS, tools.skillTree(), limit);
   } catch (error) {
     process.stderr.write(`skill-router: the instructions go without the tree of nested skills: ${error.message}\n`);
     return INSTRUCTIONS;
@@ -84,7 +84,7 @@ function createRouter({ agent, folders, env, home, cwd, pluginRoot, log = (line)
     });
   };
   const searched = (args) => {
-    const text = searchText(tools.searchSkills(validSearchArguments(args)), tools.shortFolder);
+    const text = searchText(tools.searchSkills(validSearchArguments(args)));
     return underCodex && !sessionFolderOf(session.meta) ? `${text}\n${PROJECT_NOT_SEARCHED}` : text;
   };
   return createMcpServer({
@@ -99,7 +99,7 @@ function createRouter({ agent, folders, env, home, cwd, pluginRoot, log = (line)
       },
       {
         definition: LOAD_DEFINITION,
-        handler: withSession((args) => loadText(tools.loadSkill(args), tools.shownPath, tools.shortFolder)),
+        handler: withSession((args) => loadText(tools.loadSkill(args))),
       },
     ],
   });

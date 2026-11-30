@@ -15,9 +15,9 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$
 
 function codexRoots({ codexHome, home, sessionFolder, nestedFolders = [], instanceHomes = [], platform = process.platform, env = process.env }) {
   return [
-    { folder: adminSkillsFolder(platform, env), source: 'codex-admin' },
-    { folder: path.join(codexHome, 'skills'), source: 'codex-user' },
-    { folder: path.join(codexHome, 'skills', '.system'), source: 'codex-system' },
+    { folder: adminSkillsFolder(platform, env), source: 'codex-admin', tag: '<managed>' },
+    { folder: path.join(codexHome, 'skills'), source: 'codex-user', tag: '<user>' },
+    { folder: path.join(codexHome, 'skills', '.system'), source: 'codex-system', tag: '<builtin>' },
     ...sharedUserRoots(home),
     ...projectRoots({ projectDir: sessionFolder, nestedFolders, instanceHomes }),
     ...codexPluginRoots(codexHome),
@@ -36,7 +36,7 @@ function codexPluginRoots(codexHome) {
     const base = path.join(codexHome, 'plugins', 'cache', id.slice(at + 1), id.slice(0, at));
     const version = activeVersion(base);
     if (!version) return [];
-    return pluginSkillFolders(path.join(base, version)).map((folder) => ({ folder, source: `codex-plugin:${id}` }));
+    return pluginSkillFolders(path.join(base, version)).map((folder) => ({ folder, source: `codex-plugin:${id}`, tag: `<plugin ${id}>`, base: path.join(base, version) }));
   });
 }
 

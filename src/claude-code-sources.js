@@ -1,22 +1,27 @@
 'use strict';
 const path = require('node:path');
 const { additionalDirectoriesOf, managedSkillsFolder, readJson, settingsFilesByPrecedence } = require('./claude-settings');
-const { existingRealPath, pathKey, samePath } = require('./paths');
-const { outsideInstances, projectRoots, sharedUserRoots, skillFoldersIn } = require('./project-sources');
+const { existingRealPath, pathKey, samePath, slashed } = require('./paths');
+const { namedTags, outsideInstances, projectRoots, sharedUserRoots, skillFoldersIn } = require('./project-sources');
 
 function claudeCodeRoots({ configDir, claudeStateFile, projectDir, sessionRoots = [], nestedFolders = [], instanceHomes = [], managedDir = managedSkillsFolder(), home }) {
   const syncedFolder = path.join(configDir, 'skills', 'synced');
   const granted = additionalDirectoriesOf(configDir, projectDir, home);
   return [
-    { folder: managedDir, source: 'claude-managed' },
-    { folder: path.join(configDir, 'skills'), source: 'claude-user', excluded: [syncedFolder] },
+    { folder: managedDir, source: 'claude-managed', tag: '<managed>' },
+    { folder: path.join(configDir, 'skills'), source: 'claude-user', tag: '<user>', excluded: [syncedFolder] },
     ...syncedAccountRoots(syncedFolder, claudeStateFile),
     ...sharedUserRoots(home),
     ...projectRoots({ projectDir, nestedFolders, instanceHomes }),
-    ...outsideInstances(addedFolders(sessionRoots, projectDir, granted).flatMap(skillFoldersIn), instanceHomes)
-      .map((folder) => ({ folder, source: 'claude-added' })),
+    ...addedRoots(addedFolders(sessionRoots, projectDir, granted), instanceHomes),
     ...pluginRoots(configDir, projectDir),
   ];
+}
+
+function addedRoots(folders, instanceHomes) {
+  const tags = namedTags('added', folders);
+  return folders.flatMap((dir, n) => outsideInstances(skillFoldersIn(dir), instanceHomes)
+    .map((folder) => ({ folder, source: 'claude-added', tag: tags[n], base: dir })));
 }
 
 function addedFolders(sessionRoots, projectDir, granted) {
@@ -35,16 +40,18 @@ function syncedAccountRoots(syncedFolder, claudeStateFile) {
   const account = claudeStateFile && readJson(claudeStateFile)?.oauthAccount;
   const ids = [account?.organizationUuid, account?.accountUuid];
   if (!ids.every((id) => typeof id === 'string' && /^[0-9A-Za-z-]+$/.test(id))) return [];
-  return [{ folder: path.join(syncedFolder, ids.join('_')), source: 'claude-synced' }];
+  return [{ folder: path.join(syncedFolder, ids.join('_')), source: 'claude-synced', tag: '<account>' }];
 }
 
 function pluginRoots(configDir, projectDir) {
   const roots = [];
   for (const [id, manifests] of loadedPlugins(configDir, projectDir)) {
+    const folders = new Set(manifests.map(({ install }) => pathKey(existingRealPath(install.installPath) ?? path.resolve(install.installPath))));
+    const tagOf = (install) => `<plugin ${folders.size > 1 ? slashed(install.installPath) : id}>`;
     for (const { install, manifest } of manifests) {
       const declared = [manifest.skills ?? []].flat().filter((folder) => typeof folder === 'string');
       for (const folder of ['skills', ...declared]) {
-        roots.push({ folder: path.resolve(install.installPath, folder), source: `plugin:${id}` });
+        roots.push({ folder: path.resolve(install.installPath, folder), source: `plugin:${id}`, tag: tagOf(install), base: install.installPath });
       }
     }
   }

@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { existingRealPath, foldersUpToRepositoryRoot, pathKey } = require('./paths');
+const { existingRealPath, foldersUpToRepositoryRoot, pathKey, slashed } = require('./paths');
 
 const SKILL_HOLDERS = ['.claude', '.codex', '.agents', '.cursor', '.gemini', '.github', '.opencode'];
 const DEFAULT_MAX_ENTRIES = 200000;
@@ -23,10 +23,15 @@ function outsideInstances(folders, instanceHomes = []) {
 function projectRoots({ projectDir, nestedFolders = [], instanceHomes = [] }) {
   if (!projectDir) return [];
   const folders = [...foldersUpToRepositoryRoot(projectDir).flatMap(skillFoldersIn), ...nestedFolders];
-  return outsideInstances(folders, instanceHomes).map((folder) => ({ folder, source: 'project' }));
+  return outsideInstances(folders, instanceHomes).map((folder) => ({ folder, source: 'project', tag: '<project>', base: projectDir }));
 }
 
-const sharedUserRoots = (home) => (home ? [{ folder: path.join(home, '.agents', 'skills'), source: 'user-shared' }] : []);
+function namedTags(kind, folders) {
+  const names = folders.map((folder) => path.basename(folder));
+  return folders.map((folder, n) => `<${kind} ${names.filter((name) => name === names[n]).length > 1 ? slashed(folder) : names[n]}>`);
+}
+
+const sharedUserRoots = (home) => (home ? [{ folder: path.join(home, '.agents', 'skills'), source: 'user-shared', tag: '<user-shared>' }] : []);
 
 async function walkNestedSkillFolders(projectDir, { maxEntries = DEFAULT_MAX_ENTRIES, onLimit = () => {} } = {}) {
   const start = path.resolve(projectDir);
@@ -108,4 +113,4 @@ function createNestedWalks({ dataDir, walk = walkNestedSkillFolders, maxEntries,
   };
 }
 
-module.exports = { STAMP_FILE, createNestedWalk, createNestedWalks, projectRoots, sharedUserRoots, outsideInstances, skillFoldersIn, walkNestedSkillFolders };
+module.exports = { STAMP_FILE, namedTags, createNestedWalk, createNestedWalks, projectRoots, sharedUserRoots, outsideInstances, skillFoldersIn, walkNestedSkillFolders };

@@ -4,7 +4,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createTools, fewestTrailingNames } = require('../src/tools');
+const { createTools } = require('../src/tools');
+const slashed = (folder) => folder.split(path.sep).join('/');
 
 let dir;
 let skillsDir;
@@ -27,14 +28,15 @@ test('search returns the matching skills, each name with the path and descriptio
   const results = tools.searchSkills({ query: 'commit message' });
   assert.deepStrictEqual(results, [{
     name: 'commit-rules',
-    skills: [{ path: fs.realpathSync.native(path.join(skillsDir, 'commit-rules', 'SKILL.md')), description: 'Apply when writing commit messages' }],
+    skills: [{ path: fs.realpathSync.native(path.join(skillsDir, 'commit-rules', 'SKILL.md')), description: 'Apply when writing commit messages',
+      shown: slashed(fs.realpathSync.native(path.join(skillsDir, 'commit-rules'))) }],
   }]);
 });
 
 test('load returns the instructions of a skill the search returned, without its frontmatter, and its folder', () => {
   const [found] = tools.searchSkills({ query: 'commit' }).map((r) => r.skills[0]);
   const folder = path.dirname(found.path);
-  const expected = { folder, instructions: 'Use the imperative.\n', inside: [] };
+  const expected = { folder, shown: slashed(folder), instructions: 'Use the imperative.\n', inside: [] };
   assert.deepStrictEqual(tools.loadSkill({ path: found.path }), expected);
   assert.deepStrictEqual(tools.loadSkill({ path: folder }), expected);
 });
@@ -144,26 +146,9 @@ test('load drops the frontmatter of a SKILL.md as the index reads it, a byte ord
   assert.strictEqual(bom.loadSkill({ path: path.join(root, 'notes') }).instructions, 'Keep them short.\n');
 });
 
-test('shows a path inside the home folder from ~, and loads a skill by that path', () => {
+test('load takes a path from ~ inside the home folder', () => {
   const homed = createTools({ roots: () => [{ folder: skillsDir, source: 'test' }], home: dir });
-  const shown = homed.shownPath(path.join(skillsDir, 'commit-rules'));
-  assert.deepStrictEqual([shown, homed.loadSkill({ path: shown }).instructions],
-    [`~${path.sep}skills${path.sep}commit-rules`, 'Use the imperative.\n']);
-});
-
-test('shows a path given through a home reached by a link from ~', () => {
-  const real = path.join(fs.realpathSync.native(dir), 'given-home');
-  const link = path.join(dir, 'given-home-link');
-  fs.mkdirSync(real, { recursive: true });
-  fs.symlinkSync(real, link, 'junction');
-  const shown = createTools({ roots: () => [], home: link }).shownPath(path.join(link, 'skills', 'x'));
-  assert.strictEqual(shown, `~${path.sep}${path.join('skills', 'x')}`);
-});
-
-test('shows a path outside the home folder as it is, a sibling whose name starts as the home name included', () => {
-  const target = path.join(skillsDir, 'commit-rules');
-  const shown = [path.join(dir, 'home'), path.join(dir, 'sk')].map((home) => createTools({ roots: () => [], home }).shownPath(target));
-  assert.deepStrictEqual(shown, [target, target]);
+  assert.strictEqual(homed.loadSkill({ path: '~/skills/commit-rules' }).instructions, 'Use the imperative.\n');
 });
 
 test('load refuses every path that is not an installed skill', () => {
@@ -242,7 +227,7 @@ test('load returns the text a SKILL.md link leads to with the folder of the link
   }
   const linked = createTools({ roots: () => [{ folder: root, source: 'test' }] });
   const folder = path.join(fs.realpathSync.native(root), 'foo');
-  const expected = { folder, instructions: 'Shared body.\n', inside: [] };
+  const expected = { folder, shown: slashed(folder), instructions: 'Shared body.\n', inside: [] };
   const loaded = [path.join(root, 'foo', 'SKILL.md'), path.join(root, 'foo')].map((requested) => linked.loadSkill({ path: requested }));
   assert.deepStrictEqual(loaded, [expected, expected]);
   assert.throws(() => linked.loadSkill({ path: shared }), /no installed skill at this path/);
@@ -262,21 +247,7 @@ test('search reads no SKILL.md again that is unchanged since the previous search
   assert.deepStrictEqual(cached.searchSkills({ query: 'notes' }).map((r) => r.skills[0].description), ['Apply when notes aaaa are written']);
 });
 
-test('names each skill folder by the fewest trailing folder names no other skill folder ends with', () => {
-  const root = path.join(dir, 'short');
-  for (const relative of ['notes', path.join('v1', 'notes'), path.join('a', 'skills', 'notes'), path.join('b', 'skills', 'notes'), 'release']) {
-    writeNamed(root, relative, path.basename(relative));
-  }
-  const short = createTools({ roots: () => [{ folder: root, source: 'test' }] });
-  const real = fs.realpathSync.native(root);
-  short.searchSkills({ query: 'notes' });
-  assert.deepStrictEqual(
-    ['notes', path.join('v1', 'notes'), path.join('a', 'skills', 'notes'), path.join('b', 'skills', 'notes'), 'release']
-      .map((relative) => short.shortFolder(path.join(real, relative))),
-    [path.join('short', 'notes'), path.join('v1', 'notes'), path.join('a', 'skills', 'notes'), path.join('b', 'skills', 'notes'), 'release']);
-});
-
-test('load takes the short folder a search names, or the end of it naming the SKILL.md, and returns the full folder', () => {
+test('load takes an end of a path one skill folder alone has, or the end of it naming the SKILL.md, and returns the full folder', () => {
   const root = path.join(dir, 'short-load');
   writeNamed(root, 'notes', 'notes');
   writeNamed(root, path.join('v1', 'notes'), 'notes');
@@ -290,13 +261,13 @@ test('load takes the short folder a search names, or the end of it naming the SK
   ]) assert.strictEqual(short.loadSkill({ path: requested }).folder, folder, requested);
 });
 
-test('load refuses an end of a path that several skill folders share, naming the short folder of each', () => {
+test('load refuses an end of a path that several skill folders share, naming the path of each', () => {
   const root = path.join(dir, 'short-shared');
   writeNamed(root, 'notes', 'notes');
   writeNamed(root, path.join('v1', 'notes'), 'notes');
   const short = createTools({ roots: () => [{ folder: root, source: 'test' }] });
   assert.throws(() => short.loadSkill({ path: 'notes' }),
-    (error) => error.message.includes(path.join('short-shared', 'notes')) && error.message.includes(path.join('v1', 'notes')));
+    (error) => error.message.includes('short-shared/notes') && error.message.includes('short-shared/v1/notes'));
 });
 
 test('load refuses an end of a path that only a file inside a skill folder or a folder outside the index has', () => {
@@ -305,20 +276,7 @@ test('load refuses an end of a path that only a file inside a skill folder or a 
   }
 });
 
-test('loads every skill of the catalog fixture by the short folder the search names, each short folder its own', () => {
-  const root = path.join(dir, 'catalog');
-  const catalog = require('./fixtures/catalog/skills.json');
-  for (const skill of catalog) writeNamed(root, path.dirname(skill.path), skill.name);
-  const short = createTools({ roots: () => [{ folder: root, source: 'test' }] });
-  short.searchSkills({ query: 'any' });
-  const real = fs.realpathSync.native(root);
-  const folders = catalog.map((skill) => path.join(real, path.dirname(skill.path)));
-  const shown = folders.map((folder) => short.shortFolder(folder));
-  assert.deepStrictEqual([new Set(shown).size, folders.filter((folder, i) => short.loadSkill({ path: shown[i] }).folder !== folder)],
-    [catalog.length, []]);
-});
-
-test('load takes a short folder written in other letter case where the file system ignores case', { skip: process.platform !== 'win32' }, () => {
+test('load takes an end of a path written in other letter case where the file system ignores case', { skip: process.platform !== 'win32' }, () => {
   const root = path.join(dir, 'short-case');
   writeNamed(root, path.join('v1', 'notes'), 'notes');
   writeNamed(root, 'notes', 'notes');
@@ -332,9 +290,3 @@ test('load refuses a request naming only a SKILL.md, which every skill folder ho
   }
 });
 
-test('gives no short folder to a folder whose every ending another folder ends with', () => {
-  const inner = ['skills', 'notes'].join(path.sep);
-  const outer = ['root', 'skills', 'notes'].join(path.sep);
-  const short = fewestTrailingNames([inner, outer]);
-  assert.deepStrictEqual([short.has(inner), short.get(outer)], [false, outer]);
-});

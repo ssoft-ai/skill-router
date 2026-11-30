@@ -15,12 +15,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - [router] Switched itself off when started with neither `--agent` nor folders; under Codex, install the plugin
 - [mcp] Marked `search_skills` and `load_skill` as read-only, so Codex runs them without asking
+- [search] Named a skill by a tag for its root and the path from it, such as `<user>/commit-rules`
+- [mcp] Gave a loaded skill's folder on disk in full with `/`, no longer from `~`
 
 ### Fixed
 
 - [index] Read the agent's own folders, every agent's project skill folders and `~/.agents/skills`
 - [index] Returned every skill sharing a name, the higher-priority one first, rather than only one
-- [mcp] Showed a folder under home from `~` when the home path holds a link or an 8.3 name
 
 ## [0.3.0] - 2026-11-14
 

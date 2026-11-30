@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseSkillFile } = require('./frontmatter');
-const { existingRealPath, pathKey, samePath } = require('./paths');
+const { existingRealPath, pathKey, samePath, slashed } = require('./paths');
 const { oneLine } = require('./one-line');
 
 const SKILL_FILE = 'SKILL.md';
@@ -12,21 +12,23 @@ const MAX_SKILL_BYTES = 1024 * 1024;
 function buildIndex(roots, { maxEntries = DEFAULT_MAX_ENTRIES, cache = new Map() } = {}) {
   const visited = new Set();
   const indexed = new Map();
-  const take = (found, { source, real, rank }) => {
+  const take = (found, { source, place: rootPlace, rank, tag, base }) => {
     for (const { file, stat, place } of found) {
       if (indexed.has(file)) continue;
       const skill = cachedSkill(file, source, cache, stat);
       if (!skill) continue;
-      indexed.set(file, { skill, root: real, rank, key: pathKey(file), place: path.dirname(place) });
+      indexed.set(file, { skill, root: rootPlace, rank, tag, base, key: pathKey(file), place: path.dirname(place) });
     }
   };
   const walks = [];
-  for (const [rank, { folder, source, excluded = [] }] of roots.entries()) {
+  for (const [rank, { folder, source, excluded = [], tag, base }] of roots.entries()) {
     const real = existingRealPath(folder);
     if (!real) continue;
     const skipped = excluded.map(existingRealPath).filter(Boolean);
-    const walk = { visited, entriesLeft: maxEntries, skipped, links: [], root: { source, real, rank } };
-    take(walkRealFolder(real, walk, real), walk.root);
+    const place = tag ? path.resolve(folder) : real;
+    const tagged = tag ? { tag, base: path.resolve(base ?? folder) } : {};
+    const walk = { visited, entriesLeft: maxEntries, skipped, links: [], root: { source, real, place, rank, ...tagged } };
+    take(walkRealFolder(real, walk, place), walk.root);
     walks.push(walk);
   }
   const links = [];
@@ -59,7 +61,14 @@ function buildIndex(roots, { maxEntries = DEFAULT_MAX_ENTRIES, cache = new Map()
   }
 
   const nearestInside = (file) => (heldBy.get(indexed.get(file)?.skill) ?? [])
-    .map(({ skill, place }) => ({ ...skill, path: path.join(place, path.basename(skill.path)) }));
+    .map((entry) => ({ ...entry.skill, path: path.join(entry.place, path.basename(entry.skill.path)), shown: shownOf(entry) }));
+
+  const shownFolderOf = (file) => {
+    const entry = indexed.get(file);
+    return entry ? shownOf(entry) : null;
+  };
+
+  const tagBases = () => walks.map((walk) => walk.root).filter((root) => root.tag);
 
   function tree() {
     const nodeOf = (entry, from) => ({
@@ -70,14 +79,14 @@ function buildIndex(roots, { maxEntries = DEFAULT_MAX_ENTRIES, cache = new Map()
     const roots = [];
     for (const entry of listed) {
       if (held.has(entry.skill) || !heldBy.has(entry.skill)) continue;
-      const last = roots.find((r) => r.root === entry.root) ?? roots[roots.push({ root: entry.root, nodes: [] }) - 1];
+      const last = roots.find((r) => r.root === entry.root) ?? roots[roots.push({ root: entry.root, label: shownOf(entry, entry.root), nodes: [] }) - 1];
       last.nodes.push(nodeOf(entry, entry.root));
     }
     for (const root of roots) root.nodes.sort(byRel);
     return roots;
   }
 
-  return { skills, nearestInside, tree };
+  return { skills, nearestInside, shownFolderOf, tagBases, tree };
 }
 
 function cachedSkill(file, source, cache, knownStat) {
@@ -114,6 +123,12 @@ function rankByLinks(entries, links) {
     }
   }
   for (const entry of entries) for (const link of links) if (link.rank < entry.rank && reaches(link, entry.key)) entry.rank = link.rank;
+}
+
+function shownOf(entry, folder = entry.place) {
+  const rel = entry.tag && path.relative(entry.base, folder);
+  if (!entry.tag || path.isAbsolute(rel)) return slashed(folder);
+  return rel ? `${entry.tag}/${slashed(rel)}` : entry.tag;
 }
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);

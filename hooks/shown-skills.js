@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { readSkill } = require('../src/index');
 const { loadedFolder, searchedNames } = require('../src/texts');
@@ -26,9 +25,9 @@ function messageFor({ tool_name: tool, tool_response: response }) {
     return names.length > 0 ? `Skills found: ${names.join(', ')}` : 'No skill found';
   }
   if (tool.endsWith('__load_skill')) {
-    const shown = loadedFolder(text);
-    if (shown === null) return null;
-    return `Skill loaded: ${nameOf(shown.replace(/^~(?=[\\/])/, os.homedir()))}`;
+    const folder = loadedFolder(text);
+    if (folder === null) return null;
+    return `Skill loaded: ${nameOf(folder)}`;
   }
   return null;
 }

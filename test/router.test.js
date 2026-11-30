@@ -39,7 +39,7 @@ test('lists in its instructions every skill stored inside another skill\'s folde
   const tree = createRouter({ folders: [folder], env: {}, home: path.join(dir, 'elsewhere'), cwd: dir });
   const searched = tree.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search_skills', arguments: { query: 'phone apps built' } } }).result.content[0].text;
   assert.deepStrictEqual([treeOf(instructionsOf([folder])), searched.includes('narrower')],
-    [[real, '  mobile', `    ${path.join('builds', 'ios-signing')}`, '    kite-switches', '      kite-audit'], false]);
+    [['<folder found-tree>', '  mobile', '    builds/ios-signing', '    kite-switches', '      kite-audit'], false]);
 });
 
 test('lists a skill linked into another skill\'s folder by the name of the link, in the tree and in a load of the skill above, and loads it by that path', () => {
@@ -51,8 +51,8 @@ test('lists a skill linked into another skill\'s folder by the name of the link,
   const tree = createRouter({ folders: [path.join(folder, 'skills')], env: {}, home: path.join(dir, 'elsewhere'), cwd: dir });
   const load = (target) => tree.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'load_skill', arguments: { path: target } } }).result;
   const listed = load(path.join(real, 'mobile')).content[0].text.split('\n').map((line) => line.trim());
-  assert.deepStrictEqual([treeOf(instructionsOf([path.join(folder, 'skills')])), listed.includes(path.join(real, 'mobile', 'kite')), load(path.join(real, 'mobile', 'kite')).isError ?? false],
-    [[real, '  mobile', '    kite (skill kite-store)'], true, false]);
+  assert.deepStrictEqual([treeOf(instructionsOf([path.join(folder, 'skills')])), listed.includes('<folder skills>/mobile/kite'), load('<folder skills>/mobile/kite').isError ?? false],
+    [['<folder skills>', '  mobile', '    kite (skill kite-store)'], true, false]);
 });
 
 test('lists apart two copies of a skill whose folders hold different skills', () => {
@@ -63,15 +63,14 @@ test('lists apart two copies of a skill whose folders hold different skills', ()
   writeSkill(path.join(folder, 'b', 'mobile'), 'ios-signing', 'Apply when profiles fail');
   const real = fs.realpathSync.native(folder);
   assert.deepStrictEqual(treeOf(instructionsOf([folder])),
-    [real, `  ${path.join('a', 'mobile')}`, '    kite-switches', `  ${path.join('b', 'mobile')}`, '    ios-signing']);
+    ['<folder copies-tree>', '  a/mobile', '    kite-switches', '  b/mobile', '    ios-signing']);
 });
 
 test('gives in its instructions the path of the first skill of its tree as an example, which load_skill loads', () => {
   const folder = path.join(dir, 'example-tree');
   writeSkill(folder, 'documents', 'Apply when papers are written');
   writeSkill(path.join(folder, 'documents'), 'lumen-brief', 'Apply when Lumen is due', undefined, 'Fill the brief.\n');
-  const real = fs.realpathSync.native(folder);
-  const example = path.join(real, 'documents', 'lumen-brief');
+  const example = '<folder example-tree>/documents/lumen-brief';
   const instructions = instructionsOf([folder]);
   const tree = createRouter({ folders: [folder], env: {}, home: path.join(dir, 'elsewhere'), cwd: dir });
   const loaded = tree.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'load_skill', arguments: { path: example } } }).result.content[0].text;
@@ -119,7 +118,7 @@ const node = (name, children = []) => ({ skill: { name }, rel: name, children })
 test('names on a cut line as many skills as a load of that skill lists, its nearest level', () => {
   const tops = Array.from({ length: 40 }, (_, n) => node(`child-skill-with-a-long-folder-name-${String(n).padStart(2, '0')}`,
     [node('grandchild-skill-with-a-long-name', [node('great-grandchild-skill-one-long'), node('great-grandchild-skill-two-long')])]));
-  const text = instructionsText('Base.', [{ root: '/r', nodes: [node('top', tops)] }], (p) => p, 4096);
+  const text = instructionsText('Base.', [{ label: '/r', nodes: [node('top', tops)] }], 4096);
   const cut = text.split('\n').filter((line) => line.includes('more skill'));
   assert.deepStrictEqual([cut.length > 0, cut.every((line) => line.includes('(1 more skill inside;'))], [true, true]);
 });
@@ -128,7 +127,7 @@ test('ends a cut tree with a skill line, never with a root that lists nothing', 
   const ends = [];
   for (let count = 60; count < 140; count++) {
     const first = Array.from({ length: count }, (_, n) => node(`first-root-skill-${String(n).padStart(3, '0')}`, [node('inner')]));
-    const text = instructionsText('Base.', [{ root: '/first', nodes: first }, { root: '/second', nodes: [node('second-root-skill', [node('inner')])] }], (p) => p, 4096);
+    const text = instructionsText('Base.', [{ label: '/first', nodes: first }, { label: '/second', nodes: [node('second-root-skill', [node('inner')])] }], 4096);
     const lines = text.split('\n');
     ends.push(lines.at(-2));
   }
@@ -143,9 +142,8 @@ test('lists a skill at its own folder inside the root, though links in other ski
   writeSkill(path.join(folder, 'store', 'shared'), 'inner', 'Apply when inner is worked');
   fs.symlinkSync(path.join(folder, 'store', 'shared'), path.join(folder, 'a', 'x'), 'junction');
   fs.symlinkSync(path.join(folder, 'store', 'shared'), path.join(folder, 'b', 'y'), 'junction');
-  const real = fs.realpathSync.native(folder);
   assert.deepStrictEqual(treeOf(instructionsOf([folder])),
-    [real, `  ${path.join('store', 'shared')}`, '    inner']);
+    ['<folder twice-linked>', '  store/shared', '    inner']);
 });
 
 test('names on the line of a root folder that is itself a skill that skill, the skills inside it below', () => {
@@ -153,15 +151,14 @@ test('names on the line of a root folder that is itself a skill that skill, the 
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, 'SKILL.md'), '---\nname: rootskill\ndescription: Apply when the root is worked\n---\n');
   writeSkill(folder, 'inner', 'Apply when inner is worked');
-  const real = fs.realpathSync.native(folder);
-  assert.deepStrictEqual(treeOf(instructionsOf([folder])), [`${real} (skill rootskill)`, '  inner']);
+  assert.deepStrictEqual(treeOf(instructionsOf([folder])), ['<folder root-skill> (skill rootskill)', '  inner']);
 });
 
 test('cuts a root folder that is itself a skill at the same level as the skills a plain root holds', () => {
   const domains = Array.from({ length: 60 }, (_, n) => node(`domain-${String(n).padStart(2, '0')}`,
     [node('first-nested-skill'), node('second-nested-skill'), node('third-nested-skill')]));
   const rootSkill = { skill: { name: 'rootskill' }, rel: '', children: [node('x', [node('y')])] };
-  const lines = instructionsText('Base.', [{ root: '/a', nodes: [rootSkill] }, { root: '/b', nodes: domains }], (p) => p, 4096).split('\n');
+  const lines = instructionsText('Base.', [{ label: '/a', nodes: [rootSkill] }, { label: '/b', nodes: domains }], 4096).split('\n');
   assert.deepStrictEqual([lines.includes('/a (skill rootskill) (1 more skill inside; load it to list them)'), lines.includes('  x')], [true, false]);
 });
 
@@ -172,8 +169,8 @@ test('keeps the line of a root folder that is itself a skill where the cut tree 
     const second = { skill: { name: 'rootskill' }, rel: '', children: [node('inner')] };
     const third = Array.from({ length: 40 }, (_, n) => node(`third-root-skill-with-a-very-long-folder-name-${String(n).padStart(3, '0')}`,
       [node('inner-skill-with-a-long-folder-name')]));
-    const roots = [{ root: '/first', nodes: first }, { root: '/second', nodes: [second] }, { root: '/third', nodes: third }];
-    const lines = instructionsText('Base.', roots, (p) => p, 4096).split('\n');
+    const roots = [{ label: '/first', nodes: first }, { label: '/second', nodes: [second] }, { label: '/third', nodes: third }];
+    const lines = instructionsText('Base.', roots, 4096).split('\n');
     if (lines.at(-1).startsWith('Further folders are not shown')) ends.push(lines.at(-2));
   }
   assert.deepStrictEqual([ends.some((line) => line.startsWith('/second (skill rootskill)')), ends.some((line) => ['/first', '/second', '/third'].includes(line))], [true, false]);
@@ -222,12 +219,12 @@ test('lists no file of the project when it searches', (t) => {
   assert.deepStrictEqual(read.filter((folder) => [path.resolve(project), projectRoot].some((root) => folder === root || folder.startsWith(`${root}${path.sep}`))), []);
 });
 
-test('finds a nested skill by its short folder and loads its instructions by that folder, naming the full one', () => {
+test('finds a nested skill by its tagged path and loads it by that path, naming its real folder', () => {
   const [name, folder, description] = call('search_skills', { query: 'commit message' }).content[0].text.split('\n');
   const loaded = call('load_skill', { path: folder.trim() });
   assert.deepStrictEqual([name, folder, description, loaded.content[0].text],
-    ['commit-rules', '  commit-rules', '  Apply when writing commit messages',
-      `Skill folder: ~${path.sep}${path.join('skills', 'nested', 'commit-rules')}\n\nUse the imperative.\n`]);
+    ['commit-rules', '  <folder skills>/nested/commit-rules', '  Apply when writing commit messages',
+      `Skill: <folder skills>/nested/commit-rules\nSkill folder: ${fs.realpathSync.native(path.join(dir, 'skills', 'nested', 'commit-rules')).split(path.sep).join('/')}\n\nUse the imperative.\n`]);
 });
 
 test('lists under one name the folders of its skills, each description once after the folders sharing it', () => {
@@ -245,8 +242,8 @@ test('lists under one name the folders of its skills, each description once afte
     else { groups.push([line, folders.sort()]); folders = []; }
   }
   assert.deepStrictEqual([name, groups.sort()], ['notes', [
-    ['Apply when notes are written', [path.join('copies', 'notes'), path.join('v1', 'notes')].sort()],
-    ['Apply when notes of a meeting are written', [path.join('other', 'notes')]],
+    ['Apply when notes are written', ['<folder copies>/notes', '<folder copies>/v1/notes'].sort()],
+    ['Apply when notes of a meeting are written', ['<folder copies>/other/notes']],
   ].sort()]);
 });
 
@@ -273,7 +270,7 @@ test('lists after the instructions of a loaded skill the skills one level inside
   const loaded = tree.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'load_skill', arguments: { path: path.join(folder, 'security') } } }).result;
   const [, inside] = loaded.content[0].text.split('Protect the system.\n');
   const listed = inside.split('\n').filter((line) => line && !line.startsWith(' ') && !line.endsWith(':'));
-  assert.deepStrictEqual([listed.sort(), inside.split('\n').includes('  secret-scanning'), inside.includes('Apply when attacks are mapped')],
+  assert.deepStrictEqual([listed.sort(), inside.split('\n').includes('  <folder tree>/security/checks/secret-scanning'), inside.includes('Apply when attacks are mapped')],
     [['secret-scanning', 'threat-modelling'], true, true]);
 });
 
@@ -329,7 +326,7 @@ test('marks both tools as only reading', () => {
   assert.deepStrictEqual(tools.map((t) => t.annotations), [{ readOnlyHint: true }, { readOnlyHint: true }]);
 });
 
-test('shows the folders under a home reached through a link starting with ~, and loads them back', () => {
+test('names a skill under a folder reached through a link by its tag, and loads it back by that path and from ~', () => {
   const base = path.join(fs.realpathSync.native(dir), 'linked-home');
   const real = path.join(base, 'h');
   const link = path.join(base, 'hl');
@@ -338,10 +335,19 @@ test('shows the folders under a home reached through a link starting with ~, and
   fs.symlinkSync(real, link, 'junction');
   const linked = createRouter({ folders: [path.join(link, 'skills')], env: {}, home: link, cwd: base });
   const send = (method, params) => linked.handle({ jsonrpc: '2.0', id: 1, method, params }).result;
-  const shown = `~${path.sep}${path.join('skills', 'walrus-notes')}`;
-  const loaded = send('tools/call', { name: 'load_skill', arguments: { path: 'walrus-notes' } }).content[0].text.split('\n')[0];
-  const reloaded = send('tools/call', { name: 'load_skill', arguments: { path: shown } }).content[0].text.split('\n')[0];
+  const shown = '<folder skills>/walrus-notes';
+  const firstLine = (target) => send('tools/call', { name: 'load_skill', arguments: { path: target } }).content[0].text.split('\n')[0];
   const instructions = send('initialize', {}).instructions;
-  assert.deepStrictEqual([loaded, reloaded, instructions.includes(`for example ${path.join(shown, 'walrus-tusks')}.`)],
-    [`Skill folder: ${shown}`, `Skill folder: ${shown}`, true]);
+  assert.deepStrictEqual([firstLine('walrus-notes'), firstLine(shown), firstLine('~/skills/walrus-notes'), instructions.includes(`for example ${shown}/walrus-tusks.`)],
+    [`Skill: ${shown}`, `Skill: ${shown}`, `Skill: ${shown}`, true]);
+});
+
+test('names in the tree a root folder given through a link, itself a skill of the link\'s name, by its tag alone', () => {
+  const base = path.join(dir, 'linked-root-skill');
+  const target = path.join(base, 'deploy-v2');
+  fs.mkdirSync(target, { recursive: true });
+  fs.writeFileSync(path.join(target, 'SKILL.md'), '---\nname: mydeploy\ndescription: Apply when deploys run\n---\n');
+  writeSkill(target, 'inner', 'Apply when inner deploys run');
+  fs.symlinkSync(target, path.join(base, 'mydeploy'), 'junction');
+  assert.deepStrictEqual(treeOf(instructionsOf([path.join(base, 'mydeploy')])), ['<folder mydeploy>', '  inner']);
 });
